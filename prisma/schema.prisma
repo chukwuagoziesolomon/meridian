@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  name      String?
+  password  String
+  image     String?
+  role      String    @default("user")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  transactions Transaction[]
+  deposits     Deposit[]
+  withdrawals  Withdrawal[]
+  referred     Referral[] @relation("Referee")
+  referrals    Referral[] @relation("Referrer")
+  plans        Plan[]
+}
+
+model Transaction {
+  id        String    @id @default(cuid())
+  userId    String
+  type      String
+  label     String
+  detail    String
+  amount    Float
+  date      DateTime  @default(now())
+  status    String    @default("Completed")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([date])
+}
+
+model Deposit {
+  id            String    @id @default(cuid())
+  userId        String
+  method        String
+  amount        Float
+  currency      String    @default("USD")
+  status        String    @default("pending")
+  txHash        String?
+  walletAddress String?
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Withdrawal {
+  id              String    @id @default(cuid())
+  userId          String
+  amount          Float
+  currency        String    @default("USD")
+  destinationType String
+  destination     String
+  status          String    @default("pending")
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  rejectionReason String?
+  processedAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Referral {
+  id         String   @id @default(cuid())
+  referrerId String
+  refereeId  String
+  status     String   @default("pending")
+  earned     Float?   @default(0)
+  createdAt  DateTime @default(now())
+
+  referrer User @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referee  User @relation("Referee", fields: [refereeId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId])
+  @@index([refereeId])
+}
+
+model Plan {
+  id        String   @id @default(cuid())
+  userId    String
+  planId    String
+  name      String
+  invested  Float    @default(0)
+  target    Float
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}

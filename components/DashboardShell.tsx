@@ -1,21 +1,42 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutGrid,
-  PieChart,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Sprout,
+  Receipt,
+  Users,
   Settings,
   LogOut,
   Bell,
   Search,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useAuth } from '@/contexts/AuthContext';
 
-const nav = [
-  { href: '/dashboard', label: 'Overview', icon: LayoutGrid },
-  { href: '/dashboard', label: 'Holdings', icon: PieChart },
-  { href: '/settings', label: 'Settings', icon: Settings },
+const navGroups = [
+  {
+    label: 'Portfolio',
+    items: [{ href: '/dashboard', label: 'Overview', icon: LayoutGrid }],
+  },
+  {
+    label: 'Funds',
+    items: [
+      { href: '/deposits', label: 'Deposits', icon: ArrowDownToLine },
+      { href: '/withdrawals', label: 'Withdrawals', icon: ArrowUpFromLine },
+      { href: '/transactions', label: 'Transactions', icon: Receipt },
+    ],
+  },
+  {
+    label: 'Grow',
+    items: [
+      { href: '/plans', label: 'Investment plans', icon: Sprout },
+      { href: '/referrals', label: 'Referrals', icon: Users },
+    ],
+  },
 ];
 
 export default function DashboardShell({
@@ -28,6 +49,13 @@ export default function DashboardShell({
   subtitle?: string;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
+
+  function handleLogout() {
+    logout();
+    router.push('/login');
+  }
 
   return (
     <div className="min-h-screen bg-ink text-parchment">
@@ -41,33 +69,55 @@ export default function DashboardShell({
             <span className="h-1 w-1 rounded-full bg-brass" />
           </Link>
 
-          <nav className="flex flex-1 flex-col gap-1">
-            {nav.map((item) => {
-              const active = pathname === item.href;
-              return (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
-                    active
-                      ? 'bg-emerald-deep/50 text-parchment'
-                      : 'text-mist hover:bg-ink-2 hover:text-parchment'
-                  }`}
-                >
-                  <item.icon size={17} />
-                  {item.label}
-                </Link>
-              );
-            })}
+          <nav className="flex flex-1 flex-col gap-5 overflow-y-auto">
+            {navGroups.map((group) => (
+              <div key={group.label}>
+                <p className="mb-1.5 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-mist/60">
+                  {group.label}
+                </p>
+                <div className="flex flex-col gap-1">
+                  {group.items.map((item) => {
+                    const active = pathname === item.href;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                          active
+                            ? 'bg-emerald-deep/50 text-parchment'
+                            : 'text-mist hover:bg-ink-2 hover:text-parchment'
+                        }`}
+                      >
+                        <item.icon size={17} />
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
-          <Link
-            href="/"
-            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-mist transition-colors hover:bg-ink-2 hover:text-parchment"
-          >
-            <LogOut size={17} />
-            Sign out
-          </Link>
+          <div className="flex flex-col gap-1 border-t border-brass/10 pt-3">
+            <Link
+              href="/settings"
+              className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                pathname === '/settings'
+                  ? 'bg-emerald-deep/50 text-parchment'
+                  : 'text-mist hover:bg-ink-2 hover:text-parchment'
+              }`}
+            >
+              <Settings size={17} />
+              Settings
+            </Link>
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-mist transition-colors hover:bg-ink-2 hover:text-parchment"
+            >
+              <LogOut size={17} />
+              Sign out
+            </button>
+          </div>
         </aside>
 
         {/* Main */}
@@ -101,7 +151,17 @@ export default function DashboardShell({
                 <Bell size={16} />
                 <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-brass" />
               </button>
-              <div className="h-9 w-9 rounded-full bg-gradient-to-br from-emerald-light to-brass" />
+              {user?.image ? (
+                <img
+                  src={user.image}
+                  alt={user.name ?? 'User'}
+                  className="h-9 w-9 rounded-full object-cover"
+                />
+              ) : (
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-emerald-light to-brass font-mono text-xs font-medium text-ink">
+                  {user?.name?.[0]?.toUpperCase() ?? 'M'}
+                </div>
+              )}
             </div>
           </header>
 

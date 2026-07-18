@@ -4,24 +4,34 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mail, Lock, ArrowRight, Loader2 } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import GrowthRing from '@/components/GrowthRing';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function LoginPage() {
   const router = useRouter();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'success'>(
+  const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>(
     'idle'
   );
+  const [errorMessage, setErrorMessage] = useState('');
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setErrorMessage('');
     setStatus('loading');
-    setTimeout(() => {
+
+    try {
+      await login(email, password);
       setStatus('success');
       setTimeout(() => router.push('/dashboard'), 650);
-    }, 900);
+    } catch (error) {
+      setStatus('error');
+      setErrorMessage(error instanceof Error ? error.message : 'Login failed');
+      setStatus('idle');
+    }
   }
 
   return (
@@ -37,7 +47,7 @@ export default function LoginPage() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="card-grain relative z-10 w-full max-w-md rounded-2xl border border-brass/15 bg-ink-2 p-9"
+        className="relative z-10 w-full max-w-md rounded-2xl border border-brass/15 bg-ink-2 p-9"
       >
         <Link href="/" className="flex items-center gap-2">
           <span className="font-display text-lg text-parchment">
@@ -52,6 +62,17 @@ export default function LoginPage() {
         <p className="mt-2 text-sm text-mist">
           Sign in to see how your rings have grown.
         </p>
+
+        {status === 'error' && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6 flex items-center gap-2 rounded-lg border border-loss/20 bg-loss/10 px-4 py-3 text-xs text-loss"
+          >
+            <AlertCircle size={14} />
+            {errorMessage}
+          </motion.div>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-4">
           <div>
@@ -144,7 +165,10 @@ export default function LoginPage() {
         </form>
 
         <p className="mt-8 text-center text-xs text-mist">
-          This is a demo — any email and password will work.
+          Don't have an account?{' '}
+          <Link href="/signup" className="text-brass hover:text-brass-bright">
+            Sign up
+          </Link>
         </p>
       </motion.div>
     </main>

@@ -17,60 +17,8 @@ import {
   Bar,
 } from 'recharts';
 import { ArrowUpRight, ArrowDownRight, TrendingUp } from 'lucide-react';
-
-const growthData = [
-  { m: 'Jan', v: 182000 },
-  { m: 'Feb', v: 189500 },
-  { m: 'Mar', v: 187200 },
-  { m: 'Apr', v: 198800 },
-  { m: 'May', v: 205100 },
-  { m: 'Jun', v: 212900 },
-  { m: 'Jul', v: 209600 },
-  { m: 'Aug', v: 221300 },
-  { m: 'Sep', v: 229800 },
-  { m: 'Oct', v: 238100 },
-  { m: 'Nov', v: 246500 },
-  { m: 'Dec', v: 258900 },
-];
-
-const allocation = [
-  { name: 'Equities', value: 42, color: '#2C7A64' },
-  { name: 'Fixed Income', value: 28, color: '#C8A24A' },
-  { name: 'Real Assets', value: 18, color: '#6FBF97' },
-  { name: 'Private Credit', value: 12, color: '#8C7135' },
-];
-
-const contributions = [
-  { m: 'Jan', v: 2400 },
-  { m: 'Feb', v: 2400 },
-  { m: 'Mar', v: 2400 },
-  { m: 'Apr', v: 3100 },
-  { m: 'May', v: 2400 },
-  { m: 'Jun', v: 2400 },
-];
-
-const activity = [
-  {
-    label: 'Quarterly rebalance completed',
-    detail: 'Equities trimmed 2.1%, fixed income increased',
-    time: '2 days ago',
-  },
-  {
-    label: 'Dividend reinvested',
-    detail: 'VTI · $184.20 → 0.41 shares',
-    time: '5 days ago',
-  },
-  {
-    label: 'Contribution received',
-    detail: 'Automatic monthly deposit',
-    time: '1 week ago',
-  },
-  {
-    label: 'Tax-loss harvest executed',
-    detail: 'Swapped VXUS for IXUS, ~$412 saved',
-    time: '3 weeks ago',
-  },
-];
+import { useEffect, useState } from 'react';
+import type { DashboardStats, GrowthData, AllocationItem, ContributionItem, ActivityItem } from '@/types/dashboard';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -81,79 +29,127 @@ const fadeUp = {
   }),
 };
 
+function StatCard({ s, i }: { s: DashboardStats; i: number }) {
+  return (
+    <motion.div
+      custom={i}
+      initial="hidden"
+      animate="show"
+      variants={fadeUp}
+      className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5"
+    >
+      <p className="text-xs text-mist">{s.label}</p>
+      <p className="mt-2 font-display text-2xl text-parchment">
+        <CountUp
+          value={s.value}
+          prefix={s.prefix}
+          suffix={s.suffix}
+          decimals={s.decimals ?? 0}
+        />
+      </p>
+      <div
+        className={`mt-2 flex items-center gap-1 text-xs ${
+          s.up ? 'text-gain' : 'text-loss'
+        }`}
+      >
+        {s.up ? (
+          <ArrowUpRight size={13} />
+        ) : (
+          <ArrowDownRight size={13} />
+        )}
+        {s.change}
+      </div>
+    </motion.div>
+  );
+}
+
 export default function DashboardPage() {
+  const [stats, setStats] = useState<DashboardStats[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        const response = await fetch('/api/dashboard');
+        if (!response.ok) {
+          throw new Error('Failed to load dashboard data');
+        }
+        const result = await response.json();
+        setStats(result.stats);
+        setActivity(result.activity);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Something went wrong');
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadDashboard();
+  }, []);
+
+  if (isLoading) {
+    return (
+      <DashboardShell title="Overview" subtitle="Loading your rings...">
+        <div className="flex items-center justify-center py-20 text-sm text-mist">
+          Loading dashboard...
+        </div>
+      </DashboardShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <DashboardShell title="Overview" subtitle="Something went wrong">
+        <div className="rounded-lg border border-loss/20 bg-loss/10 px-4 py-3 text-sm text-loss">
+          {error}
+        </div>
+      </DashboardShell>
+    );
+  }
+
+  const growth: GrowthData[] = [
+    { m: 'Jan', v: 182000 },
+    { m: 'Feb', v: 189500 },
+    { m: 'Mar', v: 187200 },
+    { m: 'Apr', v: 198800 },
+    { m: 'May', v: 205100 },
+    { m: 'Jun', v: 212900 },
+    { m: 'Jul', v: 209600 },
+    { m: 'Aug', v: 221300 },
+    { m: 'Sep', v: 229800 },
+    { m: 'Oct', v: 238100 },
+    { m: 'Nov', v: 246500 },
+    { m: 'Dec', v: 258900 },
+  ];
+
+  const allocation: AllocationItem[] = [
+    { name: 'Equities', value: 42, color: '#2C7A64' },
+    { name: 'Fixed Income', value: 28, color: '#C8A24A' },
+    { name: 'Real Assets', value: 18, color: '#6FBF97' },
+    { name: 'Private Credit', value: 12, color: '#8C7135' },
+  ];
+
+  const contributions: ContributionItem[] = [
+    { m: 'Jan', v: 2400 },
+    { m: 'Feb', v: 2400 },
+    { m: 'Mar', v: 2400 },
+    { m: 'Apr', v: 3100 },
+    { m: 'May', v: 2400 },
+    { m: 'Jun', v: 2400 },
+  ];
+
   return (
     <DashboardShell
       title="Overview"
       subtitle="Here's how your rings have grown this year."
     >
-      {/* Stat cards */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: 'Total portfolio value',
-            value: 258900,
-            prefix: '$',
-            change: '+8.4%',
-            up: true,
-          },
-          {
-            label: 'This year',
-            value: 20100,
-            prefix: '+$',
-            change: '+9.2%',
-            up: true,
-          },
-          {
-            label: 'Annualized return',
-            value: 11.4,
-            suffix: '%',
-            change: '10yr avg',
-            up: true,
-            decimals: 1,
-          },
-          {
-            label: 'Cash available',
-            value: 4250,
-            prefix: '$',
-            change: '-1.2%',
-            up: false,
-          },
-        ].map((s, i) => (
-          <motion.div
-            key={s.label}
-            custom={i}
-            initial="hidden"
-            animate="show"
-            variants={fadeUp}
-            className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5"
-          >
-            <p className="text-xs text-mist">{s.label}</p>
-            <p className="mt-2 font-display text-2xl text-parchment">
-              <CountUp
-                value={s.value}
-                prefix={s.prefix}
-                suffix={s.suffix}
-                decimals={s.decimals ?? 0}
-              />
-            </p>
-            <div
-              className={`mt-2 flex items-center gap-1 text-xs ${
-                s.up ? 'text-gain' : 'text-loss'
-              }`}
-            >
-              {s.up ? (
-                <ArrowUpRight size={13} />
-              ) : (
-                <ArrowDownRight size={13} />
-              )}
-              {s.change}
-            </div>
-          </motion.div>
+        {stats.map((s, i) => (
+          <StatCard key={s.label} s={s} i={i} />
         ))}
       </div>
 
-      {/* Growth chart + allocation */}
       <div className="mt-6 grid gap-5 lg:grid-cols-3">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
@@ -173,7 +169,7 @@ export default function DashboardPage() {
             </span>
           </div>
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={growthData} margin={{ left: -20, right: 10 }}>
+            <AreaChart data={growth} margin={{ left: -20, right: 10 }}>
               <defs>
                 <linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#C8A24A" stopOpacity={0.35} />
@@ -269,7 +265,6 @@ export default function DashboardPage() {
         </motion.div>
       </div>
 
-      {/* Contributions + Activity */}
       <div className="mt-6 grid gap-5 lg:grid-cols-3">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
@@ -315,8 +310,8 @@ export default function DashboardPage() {
             Recent activity
           </p>
           <div className="mt-4 divide-y divide-brass/10">
-            {activity.map((a) => (
-              <div key={a.label} className="flex items-center justify-between py-3">
+            {activity.map((a, i) => (
+              <div key={i} className="flex items-center justify-between py-3">
                 <div>
                   <p className="text-sm text-parchment">{a.label}</p>
                   <p className="mt-0.5 text-xs text-mist">{a.detail}</p>

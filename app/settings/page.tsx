@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import DashboardShell from '@/components/DashboardShell';
-import { User, Shield, Bell, CreditCard, Check } from 'lucide-react';
+import { User, Shield, Bell, CreditCard, Check, Camera } from 'lucide-react';
 
 const tabs = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -48,6 +48,51 @@ export default function SettingsPage() {
     marketing: false,
   });
   const [twoFactor, setTwoFactor] = useState(true);
+  const [user, setUser] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    async function loadUser() {
+      try {
+        const response = await fetch('/api/auth/me');
+        if (response.ok) {
+          const data = await response.json();
+          setUser(data.user);
+        }
+      } catch {
+        // ignore
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadUser();
+  }, []);
+
+  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await response.json();
+      if (response.ok) {
+        setUser((prev: any) => ({ ...prev, image: data.url }));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setUploading(false);
+    }
+  }
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -98,13 +143,34 @@ export default function SettingsPage() {
               </div>
 
               <div className="flex items-center gap-4">
-                <div className="h-16 w-16 rounded-full bg-gradient-to-br from-emerald-light to-brass" />
-                <button
-                  type="button"
-                  className="rounded-full border border-brass/25 px-4 py-2 text-xs text-parchment hover:border-brass"
-                >
-                  Change photo
-                </button>
+                {user?.image ? (
+                  <img
+                    src={user.image}
+                    alt={user.name || 'User'}
+                    className="h-16 w-16 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-emerald-light to-brass font-mono text-lg font-medium text-ink">
+                    {user?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || 'M'}
+                  </div>
+                )}
+                <div>
+                  <label className="cursor-pointer rounded-full border border-brass/25 px-4 py-2 text-xs text-parchment hover:border-brass inline-flex items-center gap-2">
+                    {uploading ? 'Uploading...' : (
+                      <>
+                        <Camera size={14} />
+                        Change photo
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      disabled={uploading}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -113,7 +179,7 @@ export default function SettingsPage() {
                     First name
                   </label>
                   <input
-                    defaultValue="Amara"
+                    defaultValue={user?.name?.split(' ')[0] || ''}
                     className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none focus:border-brass"
                   />
                 </div>
@@ -122,7 +188,7 @@ export default function SettingsPage() {
                     Last name
                   </label>
                   <input
-                    defaultValue="Okafor"
+                    defaultValue={user?.name?.split(' ').slice(1).join(' ') || ''}
                     className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none focus:border-brass"
                   />
                 </div>
@@ -133,8 +199,9 @@ export default function SettingsPage() {
                   Email
                 </label>
                 <input
-                  defaultValue="amara.okafor@email.com"
-                  className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none focus:border-brass"
+                  defaultValue={user?.email || ''}
+                  readOnly
+                  className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-mist outline-none"
                 />
               </div>
 
