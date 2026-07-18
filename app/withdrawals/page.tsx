@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Wallet,
 } from 'lucide-react';
+import type { FinanceSummary } from '@/types/finances';
 
 export default function WithdrawalsPage() {
   const [destination, setDestination] = useState('');
@@ -21,26 +22,36 @@ export default function WithdrawalsPage() {
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [availableCash, setAvailableCash] = useState(4250);
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
 
   const numAmount = Number(amount) || 0;
+  const availableCash = summary?.availableCash ?? 0;
   const overLimit = numAmount > availableCash;
 
   useEffect(() => {
-    async function loadWithdrawals() {
+    async function loadData() {
       try {
-        const response = await fetch('/api/withdrawals');
-        if (response.ok) {
-          const data = await response.json();
+        const [summaryRes, withdrawalsRes] = await Promise.all([
+          fetch('/api/finances/summary'),
+          fetch('/api/withdrawals'),
+        ]);
+
+        if (summaryRes.ok) {
+          const summaryData = await summaryRes.json();
+          setSummary(summaryData);
+        }
+
+        if (withdrawalsRes.ok) {
+          const data = await withdrawalsRes.json();
           setWithdrawals(data.withdrawals);
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load withdrawals');
+        setError(err instanceof Error ? err.message : 'Failed to load data');
       } finally {
         setIsLoading(false);
       }
     }
-    loadWithdrawals();
+    loadData();
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -99,17 +110,19 @@ export default function WithdrawalsPage() {
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
           <p className="text-xs text-mist">Withdrawn this year</p>
           <p className="mt-2 font-display text-2xl text-parchment">
-            <CountUp value={4500} prefix="$" />
+            <CountUp value={summary?.totalWithdrawn ?? 0} prefix="$" />
           </p>
-          <p className="mt-2 text-xs text-mist">Across 3 withdrawals</p>
+          <p className="mt-2 text-xs text-mist">
+            {isLoading ? 'Loading...' : `${summary?.withdrawalsCount ?? 0} withdrawals`}
+          </p>
         </div>
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
           <p className="text-xs text-mist">Pending approvals</p>
           <p className="mt-2 font-display text-2xl text-parchment">
-            {pendingWithdrawals.length}
+            {summary?.pendingWithdrawalsCount ?? 0}
           </p>
           <p className="mt-2 text-xs text-mist">
-            {pendingWithdrawals.length === 1 ? 'Awaiting admin review' : 'Awaiting admin review'}
+            Awaiting admin review
           </p>
         </div>
       </div>

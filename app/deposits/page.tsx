@@ -12,6 +12,7 @@ import {
   ArrowDownToLine,
   Copy,
 } from 'lucide-react';
+import type { FinanceSummary } from '@/types/finances';
 
 const quickAmounts = [500, 1000, 2500, 5000];
 
@@ -24,15 +25,25 @@ export default function DepositsPage() {
   const [txHash, setTxHash] = useState('');
   const [walletAddress, setWalletAddress] = useState('');
   const [copied, setCopied] = useState(false);
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
 
   const cryptoWalletAddress = '0x742d35Cc6634C0532925a3b844Bc9e7595f2bD38';
 
   useEffect(() => {
-    async function loadDeposits() {
+    async function loadData() {
       try {
-        const response = await fetch('/api/deposits');
-        if (response.ok) {
-          const data = await response.json();
+        const [summaryRes, depositsRes] = await Promise.all([
+          fetch('/api/finances/summary'),
+          fetch('/api/deposits'),
+        ]);
+
+        if (summaryRes.ok) {
+          const summaryData = await summaryRes.json();
+          setSummary(summaryData);
+        }
+
+        if (depositsRes.ok) {
+          const data = await depositsRes.json();
           setDeposits(data.deposits);
         }
       } catch (err) {
@@ -41,7 +52,7 @@ export default function DepositsPage() {
         setIsLoading(false);
       }
     }
-    loadDeposits();
+    loadData();
   }, []);
 
   function copyAddress() {
@@ -98,16 +109,18 @@ export default function DepositsPage() {
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
           <p className="text-xs text-mist">Available cash</p>
           <p className="mt-2 font-display text-2xl text-parchment">
-            <CountUp value={4250} prefix="$" />
+            <CountUp value={summary?.availableCash ?? 0} prefix="$" />
           </p>
           <p className="mt-2 text-xs text-mist">Ready to invest or withdraw</p>
         </div>
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
           <p className="text-xs text-mist">Deposited this year</p>
           <p className="mt-2 font-display text-2xl text-parchment">
-            <CountUp value={20100} prefix="$" />
+            <CountUp value={summary?.thisYearDeposits ?? summary?.totalDeposited ?? 0} prefix="$" />
           </p>
-          <p className="mt-2 text-xs text-gain">Across 6 deposits</p>
+          <p className="mt-2 text-xs text-mist">
+            {isLoading ? 'Loading...' : `${summary?.depositsCount ?? 0} deposits`}
+          </p>
         </div>
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
           <p className="text-xs text-mist">Next auto-deposit</p>
