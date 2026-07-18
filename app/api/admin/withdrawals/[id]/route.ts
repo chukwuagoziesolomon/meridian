@@ -7,7 +7,7 @@ const approveSchema = z.object({
   reason: z.string().optional(),
 });
 
-export async function POST(request: Request, { params }: { params: { id: string } }) {
+export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
   if (!token) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -34,7 +34,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     }
 
     const { action, reason } = validationResult.data;
-    const withdrawalId = params.id;
+    const { id: withdrawalId } = await params;
 
     const withdrawal = await prisma.withdrawal.findUnique({
       where: { id: withdrawalId },
