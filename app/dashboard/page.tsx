@@ -18,7 +18,9 @@ import {
 } from 'recharts';
 import { ArrowUpRight, ArrowDownRight, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { DashboardStats, GrowthData, AllocationItem, ContributionItem, ActivityItem } from '@/types/dashboard';
+import type { DashboardStats, Snapshot, ActivityItem } from '@/types/dashboard';
+
+const COLORS = ['#2C7A64', '#C8A24A', '#6FBF97', '#8C7135'];
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
@@ -66,19 +68,30 @@ function StatCard({ s, i }: { s: DashboardStats; i: number }) {
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadDashboard() {
       try {
-        const response = await fetch('/api/dashboard');
-        if (!response.ok) {
+        const [dashboardRes, chartsRes] = await Promise.all([
+          fetch('/api/dashboard'),
+          fetch('/api/dashboard/charts'),
+        ]);
+
+        if (!dashboardRes.ok) {
           throw new Error('Failed to load dashboard data');
         }
-        const result = await response.json();
-        setStats(result.stats);
-        setActivity(result.activity);
+
+        const dashboardData = await dashboardRes.json();
+        setStats(dashboardData.stats);
+        setActivity(dashboardData.activity);
+
+        if (chartsRes.ok) {
+          const chartsData = await chartsRes.json();
+          setSnapshots(chartsData.snapshots);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Something went wrong');
       } finally {
@@ -108,36 +121,27 @@ export default function DashboardPage() {
     );
   }
 
-  const growth: GrowthData[] = [
-    { m: 'Jan', v: 182000 },
-    { m: 'Feb', v: 189500 },
-    { m: 'Mar', v: 187200 },
-    { m: 'Apr', v: 198800 },
-    { m: 'May', v: 205100 },
-    { m: 'Jun', v: 212900 },
-    { m: 'Jul', v: 209600 },
-    { m: 'Aug', v: 221300 },
-    { m: 'Sep', v: 229800 },
-    { m: 'Oct', v: 238100 },
-    { m: 'Nov', v: 246500 },
-    { m: 'Dec', v: 258900 },
-  ];
+  const growthData = snapshots.map((s) => ({
+    m: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    v: Math.round(s.growth),
+  }));
 
-  const allocation: AllocationItem[] = [
-    { name: 'Equities', value: 42, color: '#2C7A64' },
-    { name: 'Fixed Income', value: 28, color: '#C8A24A' },
-    { name: 'Real Assets', value: 18, color: '#6FBF97' },
-    { name: 'Private Credit', value: 12, color: '#8C7135' },
-  ];
+  const latestSnapshot = snapshots[snapshots.length - 1];
+  const totalGrowth = latestSnapshot?.growth || 0;
 
-  const contributions: ContributionItem[] = [
-    { m: 'Jan', v: 2400 },
-    { m: 'Feb', v: 2400 },
-    { m: 'Mar', v: 2400 },
-    { m: 'Apr', v: 3100 },
-    { m: 'May', v: 2400 },
-    { m: 'Jun', v: 2400 },
-  ];
+  const allocationData = latestSnapshot
+    ? [
+        { name: 'Equities', value: Math.round((latestSnapshot.equity / totalGrowth) * 100), color: '#2C7A64' },
+        { name: 'Fixed Income', value: Math.round((latestSnapshot.fixedIncome / totalGrowth) * 100), color: '#C8A24A' },
+        { name: 'Real Assets', value: Math.round((latestSnapshot.realAssets / totalGrowth) * 100), color: '#6FBF97' },
+        { name: 'Private Credit', value: Math.round((latestSnapshot.privateCredit / totalGrowth) * 100), color: '#8C7135' },
+      ].filter((item) => item.value > 0)
+    : [];
+
+  const contributionsData = snapshots.map((s) => ({
+    m: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    v: Math.round(s.contribution),
+  }));
 
   return (
     <DashboardShell
@@ -162,14 +166,14 @@ export default function DashboardPage() {
               <p className="font-display text-lg text-parchment">
                 Portfolio growth
               </p>
-              <p className="text-xs text-mist">Last 12 months</p>
+              <p className="text-xs text-mist">Last 30 days</p>
             </div>
             <span className="flex items-center gap-1 rounded-full bg-gain/10 px-2.5 py-1 text-xs text-gain">
               <TrendingUp size={12} /> +42.2%
             </span>
           </div>
           <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={growth} margin={{ left: -20, right: 10 }}>
+            <AreaChart data={growthData} margin={{ left: -20, right: 10 }}>
               <defs>
                 <linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#C8A24A" stopOpacity={0.35} />
@@ -218,11 +222,11 @@ export default function DashboardPage() {
           className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-6"
         >
           <p className="font-display text-lg text-parchment">Allocation</p>
-          <p className="text-xs text-mist">Model weights</p>
+          <p className="text-xs text-mist">Current weights</p>
           <ResponsiveContainer width="100%" height={180}>
             <PieChart>
               <Pie
-                data={allocation}
+                data={allocationData}
                 dataKey="value"
                 innerRadius={45}
                 outerRadius={72}
@@ -230,8 +234,8 @@ export default function DashboardPage() {
                 startAngle={90}
                 endAngle={-270}
               >
-                {allocation.map((a) => (
-                  <Cell key={a.name} fill={a.color} stroke="none" />
+                {allocationData.map((a, index) => (
+                  <Cell key={a.name} fill={COLORS[index % COLORS.length]} stroke="none" />
                 ))}
               </Pie>
               <Tooltip
@@ -246,7 +250,7 @@ export default function DashboardPage() {
             </PieChart>
           </ResponsiveContainer>
           <div className="mt-2 space-y-2">
-            {allocation.map((a) => (
+            {allocationData.map((a, i) => (
               <div
                 key={a.name}
                 className="flex items-center justify-between text-xs"
@@ -254,7 +258,7 @@ export default function DashboardPage() {
                 <span className="flex items-center gap-2 text-mist">
                   <span
                     className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: a.color }}
+                    style={{ backgroundColor: COLORS[i % COLORS.length] }}
                   />
                   {a.name}
                 </span>
@@ -275,9 +279,9 @@ export default function DashboardPage() {
           <p className="font-display text-lg text-parchment">
             Contributions
           </p>
-          <p className="text-xs text-mist">Monthly deposits</p>
+          <p className="text-xs text-mist">Daily deposits</p>
           <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={contributions} margin={{ left: -20 }}>
+            <BarChart data={contributionsData} margin={{ left: -20 }}>
               <XAxis
                 dataKey="m"
                 stroke="#B9C7C1"

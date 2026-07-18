@@ -23,6 +23,7 @@ model User {
   referred     Referral[] @relation("Referee")
   referrals    Referral[] @relation("Referrer")
   plans        Plan[]
+  snapshots    PortfolioSnapshot[]
 }
 
 model Transaction {
@@ -95,15 +96,36 @@ model Referral {
 }
 
 model Plan {
-  id        String   @id @default(cuid())
-  userId    String
-  planId    String
-  name      String
-  invested  Float    @default(0)
-  target    Float
-  createdAt DateTime @default(now())
+  id            String    @id @default(cuid())
+  userId        String
+  planId        String
+  name          String
+  invested      Float     @default(0)
+  target        Float
+  currentValue  Float     @default(0)
+  dailyReturn   Float     @default(0)
+  lastReturnAt  DateTime?
+  status        String    @default("active")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model PortfolioSnapshot {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime @default(now())
+  growth    Float
+  equity    Float
+  fixedIncome Float
+  realAssets Float
+  privateCredit Float
+  contribution Float
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
 }

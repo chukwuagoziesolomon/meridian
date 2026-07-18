@@ -1,11 +1,10 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DashboardShell from '@/components/DashboardShell';
 import CountUp from '@/components/CountUp';
 import {
-  Landmark,
   ArrowRight,
   Check,
   Loader2,
@@ -13,16 +12,9 @@ import {
   Clock,
   AlertTriangle,
   Wallet,
-  Copy,
 } from 'lucide-react';
 
-const destinationTypes = [
-  { id: 'bank', label: 'Bank account', icon: Landmark },
-  { id: 'crypto_wallet', label: 'Crypto wallet', icon: Wallet },
-];
-
 export default function WithdrawalsPage() {
-  const [account, setAccount] = useState('bank');
   const [destination, setDestination] = useState('');
   const [amount, setAmount] = useState('');
   const [step, setStep] = useState<'form' | 'processing' | 'done'>('form');
@@ -63,7 +55,7 @@ export default function WithdrawalsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           amount: numAmount,
-          destinationType: account,
+          destinationType: 'crypto_wallet',
           destination,
         }),
       });
@@ -94,7 +86,7 @@ export default function WithdrawalsPage() {
   return (
     <DashboardShell
       title="Withdrawals"
-      subtitle="Move cash out to your linked accounts or crypto wallets."
+      subtitle="Move cash out to your crypto wallets."
     >
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5">
@@ -140,12 +132,14 @@ export default function WithdrawalsPage() {
                 className="space-y-6"
               >
                 <div>
-                  <h2 className="font-display text-xl text-parchment">
-                    Request a withdrawal
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <Wallet size={20} className="text-brass" />
+                    <h2 className="font-display text-xl text-parchment">
+                      Crypto withdrawal
+                    </h2>
+                  </div>
                   <p className="mt-1 text-sm text-mist">
-                    Funds are pulled from cash first. Withdrawals require admin
-                    approval before processing.
+                    Withdraw funds to your external crypto wallet. All withdrawals require admin approval before processing.
                   </p>
                 </div>
 
@@ -157,51 +151,15 @@ export default function WithdrawalsPage() {
 
                 <div>
                   <p className="mb-2.5 text-xs uppercase tracking-wide text-mist">
-                    Destination type
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {destinationTypes.map((dt) => (
-                      <button
-                        type="button"
-                        key={dt.id}
-                        onClick={() => setAccount(dt.id)}
-                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition-colors ${
-                          account === dt.id
-                            ? 'border-brass bg-emerald-deep/40'
-                            : 'border-brass/15 hover:border-brass/40'
-                        }`}
-                      >
-                        <dt.icon size={18} className="text-brass" />
-                        <div>
-                          <p className="text-sm text-parchment">{dt.label}</p>
-                          <p className="text-xs text-mist">
-                            {dt.id === 'bank' ? 'ACH transfer' : 'External wallet'}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="mb-2.5 text-xs uppercase tracking-wide text-mist">
-                    {account === 'crypto_wallet' ? 'Wallet Address' : 'Destination Account'}
+                    Wallet Address
                   </p>
                   <div className="flex items-center gap-2.5 rounded-lg border border-brass/20 bg-ink px-3.5 py-3 transition-colors focus-within:border-brass">
-                    {account === 'crypto_wallet' ? (
-                      <Wallet size={16} className="text-mist" />
-                    ) : (
-                      <Landmark size={16} className="text-mist" />
-                    )}
+                    <Wallet size={16} className="text-mist" />
                     <input
                       type="text"
                       value={destination}
                       onChange={(e) => setDestination(e.target.value)}
-                      placeholder={
-                        account === 'crypto_wallet'
-                          ? '0x...'
-                          : 'Account number or IBAN'
-                      }
+                      placeholder="0x..."
                       className="w-full bg-transparent font-mono text-sm text-parchment outline-none placeholder:text-mist/50"
                     />
                   </div>
@@ -333,7 +291,7 @@ export default function WithdrawalsPage() {
                     </div>
                     <div>
                       <p className="text-sm text-parchment">
-                        {h.destinationType === 'crypto_wallet' ? 'Crypto wallet' : 'Bank account'}
+                        Crypto wallet
                       </p>
                       <p className="text-xs text-mist">
                         {new Date(h.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}

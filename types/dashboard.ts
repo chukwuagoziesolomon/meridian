@@ -8,32 +8,19 @@ export interface DashboardStats {
   decimals?: number;
 }
 
-export interface GrowthData {
-  m: string;
-  v: number;
-}
-
-export interface AllocationItem {
-  name: string;
-  value: number;
-  color: string;
-}
-
-export interface ContributionItem {
-  m: string;
-  v: number;
+export interface Snapshot {
+  id: string;
+  date: string;
+  growth: number;
+  equity: number;
+  fixedIncome: number;
+  realAssets: number;
+  privateCredit: number;
+  contribution: number;
 }
 
 export interface ActivityItem {
   label: string;
   detail: string;
   time: string;
-}
-
-export interface DashboardData {
-  stats: DashboardStats[];
-  growth: GrowthData[];
-  allocation: AllocationItem[];
-  contributions: ContributionItem[];
-  activity: ActivityItem[];
 }

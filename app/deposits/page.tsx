@@ -5,8 +5,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import DashboardShell from '@/components/DashboardShell';
 import CountUp from '@/components/CountUp';
 import {
-  Landmark,
-  CreditCard,
   Bitcoin,
   ArrowRight,
   Check,
@@ -15,16 +13,9 @@ import {
   Copy,
 } from 'lucide-react';
 
-const methods = [
-  { id: 'bank', label: 'Bank transfer', icon: Landmark, note: '1–3 business days · no fee' },
-  { id: 'card', label: 'Debit card', icon: CreditCard, note: 'Instant · 1.5% fee' },
-  { id: 'crypto', label: 'Crypto', icon: Bitcoin, note: '~30 min · network fee only' },
-];
-
 const quickAmounts = [500, 1000, 2500, 5000];
 
 export default function DepositsPage() {
-  const [method, setMethod] = useState('bank');
   const [amount, setAmount] = useState('');
   const [step, setStep] = useState<'form' | 'processing' | 'done'>('form');
   const [deposits, setDeposits] = useState<any[]>([]);
@@ -66,16 +57,15 @@ export default function DepositsPage() {
     setStep('processing');
 
     try {
-      const payload: any = { method, amount: Number(amount) };
-      if (method === 'crypto') {
-        payload.txHash = txHash || undefined;
-        payload.walletAddress = walletAddress || cryptoWalletAddress;
-      }
-
       const response = await fetch('/api/deposits', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          method: 'crypto',
+          amount: Number(amount),
+          txHash: txHash || undefined,
+          walletAddress: walletAddress || cryptoWalletAddress,
+        }),
       });
 
       const data = await response.json();
@@ -144,11 +134,14 @@ export default function DepositsPage() {
                 className="space-y-6"
               >
                 <div>
-                  <h2 className="font-display text-xl text-parchment">
-                    Make a deposit
-                  </h2>
+                  <div className="flex items-center gap-2">
+                    <Bitcoin size={20} className="text-brass" />
+                    <h2 className="font-display text-xl text-parchment">
+                      Crypto deposit
+                    </h2>
+                  </div>
                   <p className="mt-1 text-sm text-mist">
-                    Choose a method and an amount to add to your portfolio.
+                    Send cryptocurrency to the wallet address below. Deposits are confirmed after 1 network confirmation.
                   </p>
                 </div>
 
@@ -158,89 +151,57 @@ export default function DepositsPage() {
                   </div>
                 )}
 
-                <div>
-                  <p className="mb-2.5 text-xs uppercase tracking-wide text-mist">
-                    Method
+                <div className="rounded-xl border border-brass/20 bg-ink p-5">
+                  <p className="text-xs uppercase tracking-wide text-mist">
+                    Send crypto to this address
                   </p>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    {methods.map((m) => (
-                      <button
-                        type="button"
-                        key={m.id}
-                        onClick={() => setMethod(m.id)}
-                        className={`rounded-xl border p-4 text-left transition-colors ${
-                          method === m.id
-                            ? 'border-brass bg-emerald-deep/40'
-                            : 'border-brass/15 hover:border-brass/40'
-                        }`}
-                      >
-                        <m.icon size={18} className="text-brass" />
-                        <p className="mt-3 text-sm text-parchment">
-                          {m.label}
-                        </p>
-                        <p className="mt-1 text-xs text-mist">{m.note}</p>
-                      </button>
-                    ))}
+                  <div className="mt-3 flex items-center gap-2 rounded-lg border border-brass/20 bg-ink-2 px-4 py-3">
+                    <code className="flex-1 truncate font-mono text-xs text-parchment">
+                      {cryptoWalletAddress}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={copyAddress}
+                      className="shrink-0 rounded-full border border-brass/30 px-3 py-1.5 text-xs text-brass hover:border-brass"
+                    >
+                      {copied ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                  <p className="mt-2 text-xs text-mist">
+                    Only send BTC, ETH, or USDC to this address. Deposits are confirmed after 1 network confirmation.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs uppercase tracking-wide text-mist">
+                      Transaction Hash (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={txHash}
+                      onChange={(e) => setTxHash(e.target.value)}
+                      placeholder="0x..."
+                      className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 font-mono text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs uppercase tracking-wide text-mist">
+                      Wallet Address (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={walletAddress}
+                      onChange={(e) => setWalletAddress(e.target.value)}
+                      placeholder="Your sending address"
+                      className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 font-mono text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
+                    />
                   </div>
                 </div>
 
-                {method === 'crypto' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="rounded-xl border border-brass/20 bg-ink p-5"
-                  >
-                    <p className="text-xs uppercase tracking-wide text-mist">
-                      Send crypto to this address
-                    </p>
-                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-brass/20 bg-ink-2 px-4 py-3">
-                      <code className="flex-1 truncate font-mono text-xs text-parchment">
-                        {cryptoWalletAddress}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={copyAddress}
-                        className="shrink-0 rounded-full border border-brass/30 px-3 py-1.5 text-xs text-brass hover:border-brass"
-                      >
-                        {copied ? 'Copied' : <Copy size={13} />}
-                      </button>
-                    </div>
-                    <p className="mt-2 text-xs text-mist">
-                      Only send BTC, ETH, or USDC to this address. Deposits are
-                      confirmed after 1 network confirmation.
-                    </p>
-
-                    <div className="mt-4">
-                      <label className="mb-1.5 block text-xs uppercase tracking-wide text-mist">
-                        Transaction Hash (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={txHash}
-                        onChange={(e) => setTxHash(e.target.value)}
-                        placeholder="0x..."
-                        className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 font-mono text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
-                      />
-                    </div>
-
-                    <div className="mt-3">
-                      <label className="mb-1.5 block text-xs uppercase tracking-wide text-mist">
-                        Wallet Address (optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={walletAddress}
-                        onChange={(e) => setWalletAddress(e.target.value)}
-                        placeholder="Your sending address"
-                        className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 font-mono text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
-                      />
-                    </div>
-                  </motion.div>
-                )}
-
                 <div>
                   <p className="mb-2.5 text-xs uppercase tracking-wide text-mist">
-                    Amount
+                    Amount (USD)
                   </p>
                   <div className="flex items-center gap-2.5 rounded-lg border border-brass/20 bg-ink px-3.5 py-3 transition-colors focus-within:border-brass">
                     <span className="text-mist">$</span>
@@ -271,7 +232,7 @@ export default function DepositsPage() {
                   type="submit"
                   className="flex w-full items-center justify-center gap-2 rounded-full bg-brass py-3.5 text-sm font-medium text-ink hover:bg-brass-bright sm:w-auto sm:px-8"
                 >
-                  Continue <ArrowRight size={15} />
+                  Submit deposit <ArrowRight size={15} />
                 </button>
               </motion.form>
             )}
@@ -305,8 +266,7 @@ export default function DepositsPage() {
                   Deposit initiated
                 </p>
                 <p className="mt-1 text-sm text-mist">
-                  ${Number(amount).toLocaleString()} via{' '}
-                  {methods.find((m) => m.id === method)?.label.toLowerCase()}
+                  ${Number(amount).toLocaleString()} via crypto
                 </p>
                 <button
                   onClick={reset}

@@ -54,7 +54,21 @@ export async function GET(request: Request) {
     where: { userId: user.id },
   });
 
-  return NextResponse.json({ plans, activePlans }, { status: 200 });
+  const plansWithReturns = activePlans.map((plan) => {
+    const planConfig = plans.find((p) => p.id === plan.planId);
+    const pct = Math.round((plan.invested / plan.target) * 100);
+    const currentValue = plan.currentValue || plan.invested;
+    const dailyReturn = plan.dailyReturn || 0;
+    return {
+      ...plan,
+      planConfig,
+      pct,
+      currentValue,
+      dailyReturn,
+    };
+  });
+
+  return NextResponse.json({ plans, activePlans: plansWithReturns }, { status: 200 });
 }
 
 export async function POST(request: Request) {

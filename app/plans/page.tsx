@@ -57,14 +57,22 @@ export default function PlansPage() {
   const [activePlans, setActivePlans] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     async function loadPlans() {
       try {
-        const response = await fetch('/api/plans');
-        if (response.ok) {
-          const data = await response.json();
+        const [plansRes, userRes] = await Promise.all([
+          fetch('/api/plans'),
+          fetch('/api/auth/me'),
+        ]);
+        if (plansRes.ok) {
+          const data = await plansRes.json();
           setActivePlans(data.activePlans);
+        }
+        if (userRes.ok) {
+          const userData = await userRes.json();
+          setIsAdmin(userData.user?.role === 'admin');
         }
       } catch {
         // keep empty on error
@@ -99,17 +107,36 @@ export default function PlansPage() {
         if (exists) {
           return prev.map((p) =>
             p.planId === selected
-              ? { ...p, invested: p.invested + Number(amount) }
+              ? { ...p, invested: p.invested + Number(amount), currentValue: (p.currentValue || p.invested) + Number(amount) }
               : p
           );
         }
-        return [...prev, data.plan];
+        return [...prev, { ...data.plan, currentValue: Number(amount), dailyReturn: 0 }];
       });
 
       setStep('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Investment failed');
       setStep('idle');
+    }
+  }
+
+  async function handleAdminUpdate(planId: string, field: string, value: any) {
+    try {
+      const response = await fetch('/api/admin/plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planId, action: 'update', [field]: value }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setActivePlans((prev) =>
+          prev.map((p) => (p.id === planId ? { ...p, ...data.plan } : p))
+        );
+      }
+    } catch {
+      setError('Failed to update plan');
     }
   }
 
@@ -139,6 +166,8 @@ export default function PlansPage() {
             {activePlans.map((a) => {
               const pct = Math.round((a.invested / a.target) * 100);
               const plan = plans.find((p) => p.id === a.planId);
+              const currentValue = a.currentValue || a.invested;
+              const dailyReturn = a.dailyReturn || 0;
               return (
                 <motion.div
                   key={a.id}
@@ -149,14 +178,21 @@ export default function PlansPage() {
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-sm text-parchment">{a.name} plan</p>
-                    <span className="rounded-full bg-brass/15 px-2.5 py-0.5 text-xs text-brass">
-                      Active
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${
+                      a.status === 'active' ? 'bg-brass/15 text-brass' : 'bg-mist/15 text-mist'
+                    }`}>
+                      {a.status === 'active' ? 'Active' : a.status}
                     </span>
                   </div>
                   <p className="mt-3 font-mono text-xl text-parchment">
-                    ${a.invested.toLocaleString()}
+                    ${currentValue.toLocaleString()}
                     <span className="text-sm text-mist"> / ${a.target.toLocaleString()} target</span>
                   </p>
+                  {dailyReturn > 0 && (
+                    <p className="mt-1 text-xs text-gain">
+                      +${dailyReturn.toFixed(2)} today
+                    </p>
+                  )}
                   <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-brass/10">
                     <motion.div
                       className="h-full rounded-full bg-brass"
@@ -169,6 +205,32 @@ export default function PlansPage() {
                     <span>Started {new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
                     <span>{pct}% funded</span>
                   </div>
+                  {isAdmin && (
+                    <div className="mt-3 flex gap-2 border-t border-brass/10 pt-3">
+                      <button
+                        onClick={() => {
+                          const newAmount = prompt('New invested amount:', a.invested);
+                          if (newAmount && !isNaN(Number(newAmount))) {
+                            handleAdminUpdate(a.id, 'invested', Number(newAmount));
+                          }
+                        }}
+                        className="flex-1 rounded-full border border-brass/25 py-1.5 text-xs text-parchment hover:border-brass"
+                      >
+                        Edit amount
+                      </button>
+                      <button
+                        onClick={() => {
+                          const newTarget = prompt('New target amount:', a.target);
+                          if (newTarget && !isNaN(Number(newTarget))) {
+                            handleAdminUpdate(a.id, 'target', Number(newTarget));
+                          }
+                        }}
+                        className="flex-1 rounded-full border border-brass/25 py-1.5 text-xs text-parchment hover:border-brass"
+                      >
+                        Edit target
+                      </button>
+                    </div>
+                  )}
                 </motion.div>
               );
             })}
