@@ -53,8 +53,9 @@ export default function DashboardShell({
   const { user, logout } = useAuth();
 
   function handleLogout() {
-    logout();
-    router.push('/login');
+    logout().then(() => {
+      router.push('/login');
+    });
   }
 
   return (
