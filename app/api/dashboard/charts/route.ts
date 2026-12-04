@@ -1,18 +1,10 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { investmentPlans } from '@/lib/plans';
+import { getRequestUser } from '@/lib/request-user';
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -29,7 +21,7 @@ export async function GET(request: Request) {
       orderBy: { date: 'asc' },
     }),
     prisma.plan.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, status: { not: 'settled' } },
       select: { planId: true, name: true, currentValue: true, invested: true },
     }),
     prisma.transaction.findMany({

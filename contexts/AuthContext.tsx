@@ -6,6 +6,7 @@ import type { User } from '@/types/auth';
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
+  updateUser: (user: User) => void;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -17,6 +18,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  function updateUser(updatedUser: User) {
+    setUser(updatedUser);
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+  }
+
   useEffect(() => {
     async function restoreSession() {
       try {
@@ -27,8 +33,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (response.ok) {
           const data = await response.json();
-          setUser(data.user);
-          localStorage.setItem('user', JSON.stringify(data.user));
+          updateUser(data.user);
+        } else if (response.status === 401 || response.status === 403) {
+          localStorage.removeItem('user');
+          setUser(null);
         } else {
           const stored = localStorage.getItem('user');
           if (stored) {
@@ -69,8 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error(data.error || 'Login failed');
     }
 
-    setUser(data.user);
-    localStorage.setItem('user', JSON.stringify(data.user));
+    updateUser(data.user);
   }
 
   async function register(name: string, email: string, password: string) {
@@ -101,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, updateUser, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

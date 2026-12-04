@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import DashboardShell from '@/components/DashboardShell';
 import { User, Shield, Bell, CreditCard, Check, Camera } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 const tabs = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -39,6 +40,7 @@ function Toggle({
 }
 
 export default function SettingsPage() {
+  const { updateUser } = useAuth();
   const [tab, setTab] = useState('profile');
   const [saved, setSaved] = useState(false);
   const [notifs, setNotifs] = useState({
@@ -51,6 +53,13 @@ export default function SettingsPage() {
   const [user, setUser] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     async function loadUser() {
@@ -73,6 +82,7 @@ export default function SettingsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    setUploadError(null);
     setUploading(true);
     try {
       const formData = new FormData();
@@ -84,13 +94,49 @@ export default function SettingsPage() {
       });
 
       const data = await response.json();
-      if (response.ok) {
-        setUser((prev: any) => ({ ...prev, image: data.url }));
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to upload image');
       }
-    } catch {
-      // ignore
+      setUser(data.user);
+      updateUser(data.user);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Failed to upload image');
     } finally {
       setUploading(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handlePasswordChange(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSuccess(false);
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const response = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to update password');
+      }
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordSuccess(true);
+    } catch (error) {
+      setPasswordError(error instanceof Error ? error.message : 'Failed to update password');
+    } finally {
+      setChangingPassword(false);
     }
   }
 
@@ -164,14 +210,18 @@ export default function SettingsPage() {
                     )}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
                       onChange={handleImageUpload}
                       disabled={uploading}
                       className="hidden"
                     />
                   </label>
+                  <p className="mt-2 text-xs text-mist">JPEG, PNG, WebP, or GIF · max 5 MB</p>
                 </div>
               </div>
+              {uploadError && (
+                <p className="text-sm text-loss" role="alert">{uploadError}</p>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -259,21 +309,52 @@ export default function SettingsPage() {
 
               <div>
                 <p className="mb-3 text-sm text-parchment">Change password</p>
-                <div className="grid gap-3">
-                  <input
-                    type="password"
-                    placeholder="Current password"
-                    className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
-                  />
-                  <input
-                    type="password"
-                    placeholder="New password"
-                    className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
-                  />
-                </div>
-                <button className="mt-4 rounded-full border border-brass/30 px-5 py-2.5 text-sm text-parchment hover:border-brass">
-                  Update password
-                </button>
+                <form onSubmit={handlePasswordChange}>
+                  <div className="grid gap-3">
+                    <input
+                      type="password"
+                      placeholder="Current password"
+                      autoComplete="current-password"
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
+                    />
+                    <input
+                      type="password"
+                      placeholder="New password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
+                    />
+                    <input
+                      type="password"
+                      placeholder="Confirm new password"
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
+                    />
+                  </div>
+                  {passwordError && (
+                    <p className="mt-3 text-sm text-loss" role="alert">{passwordError}</p>
+                  )}
+                  {passwordSuccess && (
+                    <p className="mt-3 text-sm text-gain" role="status">Password updated successfully.</p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="mt-4 rounded-full border border-brass/30 px-5 py-2.5 text-sm text-parchment hover:border-brass disabled:opacity-50"
+                  >
+                    {changingPassword ? 'Updating...' : 'Update password'}
+                  </button>
+                </form>
               </div>
 
               <div className="rounded-xl border border-loss/30 bg-loss/5 p-5">

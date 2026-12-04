@@ -25,10 +25,9 @@ export default function DepositsPage() {
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState('');
   const [walletAddress, setWalletAddress] = useState('');
+  const [cryptoWalletAddress, setCryptoWalletAddress] = useState('');
   const [copied, setCopied] = useState(false);
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
-
-  const cryptoWalletAddress = '0x742d35Cc6634C0532925a3b844Bc9e7595f2bD38';
 
   useEffect(() => {
     async function loadData() {
@@ -46,6 +45,13 @@ export default function DepositsPage() {
         if (depositsRes.ok) {
           const data = await depositsRes.json();
           setDeposits(data.deposits);
+          setCryptoWalletAddress(data.cryptoWalletAddress || '');
+          if (!data.cryptoWalletAddress) {
+            setError('Crypto deposit wallet is not configured. Please contact support.');
+          }
+        } else {
+          const data = await depositsRes.json();
+          throw new Error(data.error || 'Failed to load deposit details');
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load deposits');
@@ -57,7 +63,10 @@ export default function DepositsPage() {
   }, []);
 
   function copyAddress() {
-    navigator.clipboard?.writeText(cryptoWalletAddress).catch(() => {});
+    if (!cryptoWalletAddress) return;
+    navigator.clipboard?.writeText(cryptoWalletAddress).catch((err) => {
+      setError(err instanceof Error ? err.message : 'Could not copy wallet address');
+    });
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -65,6 +74,10 @@ export default function DepositsPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) return;
+    if (!cryptoWalletAddress) {
+      setError('Crypto deposit wallet is not configured. Please contact support.');
+      return;
+    }
 
     setStep('processing');
 
@@ -76,7 +89,7 @@ export default function DepositsPage() {
           method: 'crypto',
           amount: Number(amount),
           txHash: txHash || undefined,
-          walletAddress: walletAddress || cryptoWalletAddress,
+          walletAddress: walletAddress || undefined,
         }),
       });
 
@@ -192,11 +205,12 @@ export default function DepositsPage() {
                   </p>
                   <div className="mt-3 flex items-center gap-2 rounded-lg border border-brass/20 bg-ink-2 px-4 py-3">
                     <code className="flex-1 truncate font-mono text-xs text-parchment">
-                      {cryptoWalletAddress}
+                      {cryptoWalletAddress || 'Deposit wallet unavailable'}
                     </code>
                     <button
                       type="button"
                       onClick={copyAddress}
+                      disabled={!cryptoWalletAddress}
                       className="shrink-0 rounded-full border border-brass/30 px-3 py-1.5 text-xs text-brass hover:border-brass"
                     >
                       {copied ? 'Copied' : 'Copy'}
@@ -210,11 +224,12 @@ export default function DepositsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1.5 block text-xs uppercase tracking-wide text-mist">
-                      Transaction Hash (optional)
+                      Transaction Hash
                     </label>
                     <input
                       type="text"
                       value={txHash}
+                      required
                       onChange={(e) => setTxHash(e.target.value)}
                       placeholder="0x..."
                       className="w-full rounded-lg border border-brass/20 bg-ink px-3.5 py-2.5 font-mono text-sm text-parchment outline-none placeholder:text-mist/50 focus:border-brass"
@@ -265,7 +280,8 @@ export default function DepositsPage() {
 
                 <button
                   type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-full bg-brass py-3.5 text-sm font-medium text-ink hover:bg-brass-bright sm:w-auto sm:px-8"
+                  disabled={!cryptoWalletAddress}
+                  className="flex w-full items-center justify-center gap-2 rounded-full bg-brass py-3.5 text-sm font-medium text-ink hover:bg-brass-bright disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-8"
                 >
                   Submit deposit <ArrowRight size={15} />
                 </button>

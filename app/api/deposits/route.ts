@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { sendNotificationEmail } from '@/lib/email';
+import { getCryptoDepositAddress } from '@/lib/deposit-config';
+import { getRequestUser } from '@/lib/request-user';
 import { z } from 'zod';
 
 const depositSchema = z.object({
@@ -11,16 +13,7 @@ const depositSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true, email: true, name: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -42,6 +35,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'Transaction hash is required for crypto deposits' },
         { status: 400 }
+      );
+    }
+
+    if (method === 'crypto' && !getCryptoDepositAddress()) {
+      return NextResponse.json(
+        { error: 'Crypto deposits are not configured. Please contact support.' },
+        { status: 503 }
       );
     }
 
@@ -112,16 +112,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -131,5 +122,8 @@ export async function GET(request: Request) {
     orderBy: { createdAt: 'desc' },
   });
 
-  return NextResponse.json({ deposits }, { status: 200 });
+  return NextResponse.json(
+    { deposits, cryptoWalletAddress: getCryptoDepositAddress() },
+    { status: 200 }
+  );
 }

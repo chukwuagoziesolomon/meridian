@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { investmentPlans as plans } from '@/lib/plans';
 import { sendNotificationEmail } from '@/lib/email';
+import { getRequestUser } from '@/lib/request-user';
 import { z } from 'zod';
 
 const investmentSchema = z.object({
@@ -11,16 +12,7 @@ const investmentSchema = z.object({
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -33,7 +25,9 @@ export async function GET(request: Request) {
   const plansWithReturns = activePlans.map((plan) => {
     const planConfig = plans.find((p) => p.id === plan.planId);
     const pct = plan.target > 0 ? Math.min(100, Math.round((plan.invested / plan.target) * 100)) : 0;
-    const currentValue = plan.currentValue || plan.invested;
+    const currentValue = plan.status === 'settled'
+      ? 0
+      : plan.currentValue || plan.invested;
     const dailyReturn = plan.dailyReturn || 0;
     const elapsedDays = planConfig
       ? Math.min(
@@ -60,16 +54,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true, email: true, name: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

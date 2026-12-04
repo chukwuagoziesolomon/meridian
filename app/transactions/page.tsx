@@ -12,7 +12,16 @@ import {
   Download,
 } from 'lucide-react';
 
-type TxType = 'deposit' | 'withdrawal' | 'dividend' | 'rebalance' | 'fee';
+type TxType =
+  | 'deposit'
+  | 'withdrawal'
+  | 'invest'
+  | 'dividend'
+  | 'rebalance'
+  | 'fee'
+  | 'settlement'
+  | 'admin_adjustment'
+  | 'other';
 
 interface Tx {
   id: string;
@@ -30,18 +39,25 @@ const config: Record<
 > = {
   deposit: { icon: ArrowDownToLine, color: 'text-gain', bg: 'bg-gain/10' },
   withdrawal: { icon: ArrowUpFromLine, color: 'text-loss', bg: 'bg-loss/10' },
+  invest: { icon: Coins, color: 'text-brass', bg: 'bg-brass/10' },
   dividend: { icon: Coins, color: 'text-brass', bg: 'bg-brass/10' },
   rebalance: { icon: RefreshCw, color: 'text-emerald-light', bg: 'bg-emerald-light/10' },
   fee: { icon: Coins, color: 'text-mist', bg: 'bg-mist/10' },
+  settlement: { icon: ArrowDownToLine, color: 'text-gain', bg: 'bg-gain/10' },
+  admin_adjustment: { icon: RefreshCw, color: 'text-brass', bg: 'bg-brass/10' },
+  other: { icon: Coins, color: 'text-mist', bg: 'bg-mist/10' },
 };
 
 const filters: { id: 'all' | TxType; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'deposit', label: 'Deposits' },
   { id: 'withdrawal', label: 'Withdrawals' },
+  { id: 'invest', label: 'Investments' },
   { id: 'dividend', label: 'Dividends' },
   { id: 'rebalance', label: 'Rebalances' },
   { id: 'fee', label: 'Fees' },
+  { id: 'settlement', label: 'Settlements' },
+  { id: 'admin_adjustment', label: 'Adjustments' },
 ];
 
 export default function TransactionsPage() {
@@ -54,15 +70,17 @@ export default function TransactionsPage() {
   useEffect(() => {
     async function loadTransactions() {
       try {
+        setError(null);
         const url = new URL('/api/transactions', window.location.origin);
         if (filter !== 'all') url.searchParams.set('filter', filter);
         if (query) url.searchParams.set('query', query);
 
         const response = await fetch(url.toString());
-        if (response.ok) {
-          const data = await response.json();
-          setTransactions(data.transactions);
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || 'Failed to load transactions');
         }
+        setTransactions(data.transactions);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load transactions');
       } finally {
@@ -168,7 +186,9 @@ export default function TransactionsPage() {
                         </p>
                       </div>
                     </div>
-                    <span className="hidden text-sm text-mist md:block">{t.date}</span>
+                    <span className="hidden text-sm text-mist md:block">
+                      {new Date(t.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </span>
                     <span
                       className={`text-right font-mono text-sm md:text-right ${
                         t.amount > 0 ? 'text-gain' : t.amount < 0 ? 'text-loss' : 'text-mist'

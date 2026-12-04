@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { sendNotificationEmail } from '@/lib/email';
+import { getRequestUser } from '@/lib/request-user';
 import { z } from 'zod';
 
 const withdrawalSchema = z.object({
@@ -10,16 +11,7 @@ const withdrawalSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true, email: true, name: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -52,7 +44,18 @@ export async function POST(request: Request) {
       _sum: { amount: true },
     });
 
-    const cashAvailable = (totalDeposits._sum.amount ?? 0) - (totalWithdrawals._sum.amount ?? 0) - (totalInvested._sum.amount ?? 0);
+    const totalSettlements = await prisma.transaction.aggregate({
+      where: { userId: user.id, type: 'settlement', status: 'Completed' },
+      _sum: { amount: true },
+    });
+
+    const cashAvailable = Math.max(
+      0,
+      (totalDeposits._sum.amount ?? 0) -
+        (totalWithdrawals._sum.amount ?? 0) -
+        (totalInvested._sum.amount ?? 0) +
+        (totalSettlements._sum.amount ?? 0)
+    );
 
     if (amount > cashAvailable) {
       return NextResponse.json(
@@ -104,16 +107,7 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

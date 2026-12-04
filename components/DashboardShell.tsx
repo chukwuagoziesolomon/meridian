@@ -13,6 +13,7 @@ import {
   LogOut,
   Bell,
   Search,
+  Shield,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
@@ -97,6 +98,37 @@ export default function DashboardShell({
                 </div>
               </div>
             ))}
+            {user?.role === 'admin' && (
+              <div>
+                <p className="mb-1.5 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-mist/60">
+                  Administration
+                </p>
+                <div className="flex flex-col gap-1">
+                  <Link
+                    href="/admin"
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                      pathname === '/admin'
+                        ? 'bg-emerald-deep/50 text-parchment'
+                        : 'text-mist hover:bg-ink-2 hover:text-parchment'
+                    }`}
+                  >
+                    <Shield size={17} />
+                    Admin console
+                  </Link>
+                  <Link
+                    href="/admin/withdrawals"
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                      pathname === '/admin/withdrawals'
+                        ? 'bg-emerald-deep/50 text-parchment'
+                        : 'text-mist hover:bg-ink-2 hover:text-parchment'
+                    }`}
+                  >
+                    <ArrowUpFromLine size={17} />
+                    Withdrawal queue
+                  </Link>
+                </div>
+              </div>
+            )}
           </nav>
 
           <div className="flex flex-col gap-1 border-t border-brass/10 pt-3">

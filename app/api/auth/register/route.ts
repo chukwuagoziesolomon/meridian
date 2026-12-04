@@ -40,6 +40,7 @@ export async function POST(request: Request) {
         id: true,
         email: true,
         name: true,
+        role: true,
         createdAt: true,
         image: true,
       },

@@ -1,18 +1,10 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getRequestUser } from '@/lib/request-user';
 import type { FinanceSummary } from '@/types/finances';
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -21,6 +13,7 @@ export async function GET(request: Request) {
     totalDeposits,
     totalWithdrawals,
     totalInvested,
+    totalSettlements,
     depositsCount,
     withdrawalsCount,
     pendingWithdrawalsCount,
@@ -37,6 +30,10 @@ export async function GET(request: Request) {
     }),
     prisma.transaction.aggregate({
       where: { userId: user.id, type: 'invest', status: 'Completed' },
+      _sum: { amount: true },
+    }),
+    prisma.transaction.aggregate({
+      where: { userId: user.id, type: 'settlement', status: 'Completed' },
       _sum: { amount: true },
     }),
     prisma.transaction.count({
@@ -75,7 +72,13 @@ export async function GET(request: Request) {
   const depositsSum = totalDeposits._sum.amount ?? 0;
   const withdrawalsSum = totalWithdrawals._sum.amount ?? 0;
   const investedSum = totalInvested._sum.amount ?? 0;
-  const availableCash = Math.max(0, depositsSum - withdrawalsSum - investedSum);
+  const availableCash = Math.max(
+    0,
+    depositsSum -
+      withdrawalsSum -
+      investedSum +
+      (totalSettlements._sum.amount ?? 0)
+  );
 
   const summary: FinanceSummary = {
     availableCash,

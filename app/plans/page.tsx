@@ -118,18 +118,18 @@ export default function PlansPage() {
       {/* Active plans */}
       <div className="mb-8">
         <p className="mb-4 font-display text-lg text-parchment">
-          Your active plans
+          Your plans
         </p>
         {isLoading ? (
           <p className="text-sm text-mist">Loading plans...</p>
         ) : activePlans.length === 0 ? (
-          <p className="text-sm text-mist">No active plans yet.</p>
+          <p className="text-sm text-mist">No plans yet.</p>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2">
             {activePlans.map((a) => {
               const pct = Math.round((a.invested / a.target) * 100);
               const plan = plans.find((p) => p.id === a.planId);
-              const currentValue = a.currentValue || a.invested;
+              const currentValue = a.status === 'settled' ? 0 : a.currentValue || a.invested;
               const dailyReturn = a.dailyReturn || 0;
               return (
                 <motion.div
@@ -191,7 +191,7 @@ export default function PlansPage() {
                     <span>Started {new Date(a.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
                     <span>{pct}% funded</span>
                   </div>
-                  {isAdmin && (
+                  {isAdmin && a.status !== 'settled' && (
                     <div className="mt-3 flex gap-2 border-t border-brass/10 pt-3">
                       <button
                         onClick={() => {

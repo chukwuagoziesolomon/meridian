@@ -1,17 +1,9 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getRequestUser } from '@/lib/request-user';
 
 export async function GET(request: Request) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true },
-  });
-
+  const user = await getRequestUser(request);
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -20,6 +12,7 @@ export async function GET(request: Request) {
     totalDeposits,
     totalWithdrawals,
     totalInvested,
+    totalSettlements,
     thisYearDeposits,
     investmentPlans,
     recentTx,
@@ -39,6 +32,10 @@ export async function GET(request: Request) {
       _sum: { amount: true },
     }),
     prisma.transaction.aggregate({
+      where: { userId: user.id, type: 'settlement', status: 'Completed' },
+      _sum: { amount: true },
+    }),
+    prisma.transaction.aggregate({
       where: {
         userId: user.id,
         type: 'deposit',
@@ -48,7 +45,7 @@ export async function GET(request: Request) {
       _sum: { amount: true },
     }),
     prisma.plan.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, status: { not: 'settled' } },
       select: { invested: true, currentValue: true, createdAt: true },
     }),
     prisma.transaction.findMany({
@@ -72,7 +69,10 @@ export async function GET(request: Request) {
   const withdrawalsSum = totalWithdrawals._sum.amount ?? 0;
   const cashAvailable = Math.max(
     0,
-    depositsSum - withdrawalsSum - (totalInvested._sum.amount ?? 0)
+    depositsSum -
+      withdrawalsSum -
+      (totalInvested._sum.amount ?? 0) +
+      (totalSettlements._sum.amount ?? 0)
   );
   const yearlyDeposits = thisYearDeposits._sum.amount ?? 0;
   const investedPrincipal = investmentPlans.reduce((total, plan) => total + plan.invested, 0);

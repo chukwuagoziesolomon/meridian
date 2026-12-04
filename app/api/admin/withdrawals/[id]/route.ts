@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getRequestUser } from '@/lib/request-user';
 import { sendNotificationEmail } from '@/lib/email';
 import { z } from 'zod';
 
@@ -9,16 +10,7 @@ const approveSchema = z.object({
 });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const token = request.headers.get('cookie')?.split('auth-token=')[1]?.split(';')[0];
-  if (!token) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const admin = await prisma.user.findUnique({
-    where: { id: token },
-    select: { id: true, role: true },
-  });
-
+  const admin = await getRequestUser(request);
   if (!admin || admin.role !== 'admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
@@ -51,26 +43,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     if (action === 'approve') {
-      const updated = await prisma.withdrawal.update({
-        where: { id: withdrawalId },
-        data: {
-          status: 'approved',
-          reviewedBy: admin.id,
-          reviewedAt: new Date(),
-          processedAt: new Date(),
-        },
-      });
+      const updated = await prisma.$transaction(async (tx) => {
+        const claim = await tx.withdrawal.updateMany({
+          where: { id: withdrawalId, status: 'pending' },
+          data: {
+            status: 'approved',
+            reviewedBy: admin.id,
+            reviewedAt: new Date(),
+            processedAt: new Date(),
+          },
+        });
+        if (claim.count === 0) return null;
 
-      await prisma.transaction.create({
-        data: {
-          userId: withdrawal.userId,
-          type: 'withdrawal',
-          label: 'Withdrawal',
-          detail: `${withdrawal.destinationType} · ${withdrawal.destination}`,
-          amount: -withdrawal.amount,
-          status: 'Completed',
-        },
+        await tx.transaction.create({
+          data: {
+            userId: withdrawal.userId,
+            type: 'withdrawal',
+            label: 'Withdrawal',
+            detail: `${withdrawal.destinationType} · ${withdrawal.destination}`,
+            amount: -withdrawal.amount,
+            status: 'Completed',
+          },
+        });
+        return tx.withdrawal.findUniqueOrThrow({ where: { id: withdrawalId } });
       });
+      if (!updated) {
+        return NextResponse.json({ error: 'Withdrawal was already processed' }, { status: 409 });
+      }
 
       let emailSent = true;
       try {
@@ -96,8 +95,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         { status: 200 }
       );
     } else {
-      const updated = await prisma.withdrawal.update({
-        where: { id: withdrawalId },
+      const updated = await prisma.withdrawal.updateMany({
+        where: { id: withdrawalId, status: 'pending' },
         data: {
           status: 'rejected',
           reviewedBy: admin.id,
@@ -105,6 +104,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           rejectionReason: reason ?? 'No reason provided',
         },
       });
+      if (updated.count === 0) {
+        return NextResponse.json({ error: 'Withdrawal was already processed' }, { status: 409 });
+      }
 
       let emailSent = true;
       try {
@@ -127,7 +129,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
 
       return NextResponse.json(
-        { message: 'Withdrawal rejected', withdrawal: updated, emailSent },
+        {
+          message: 'Withdrawal rejected',
+          withdrawal: await prisma.withdrawal.findUniqueOrThrow({ where: { id: withdrawalId } }),
+          emailSent,
+        },
         { status: 200 }
       );
     }

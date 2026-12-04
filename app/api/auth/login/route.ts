@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { verifyPassword } from '@/lib/auth';
+import { getCloudinaryImageUrl } from '@/lib/cloudinary';
 import { z } from 'zod';
 
 const loginSchema = z.object({
@@ -26,10 +27,26 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { email },
-      select: { id: true, email: true, name: true, password: true, image: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        isBlocked: true,
+        password: true,
+        image: true,
+        createdAt: true,
+      },
     });
 
     if (!user) {
+      return NextResponse.json(
+        { error: 'Invalid email or password' },
+        { status: 401 }
+      );
+    }
+
+    if (user.isBlocked) {
       return NextResponse.json(
         { error: 'Invalid email or password' },
         { status: 401 }
@@ -46,9 +63,13 @@ export async function POST(request: Request) {
     }
 
     const { password: _, ...userWithoutPassword } = user;
+    const responseUser = {
+      ...userWithoutPassword,
+      image: getCloudinaryImageUrl(user.image),
+    };
 
     const response = NextResponse.json(
-      { message: 'Login successful', user: userWithoutPassword },
+      { message: 'Login successful', user: responseUser },
       { status: 200 }
     );
 
