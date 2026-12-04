@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getRequestUser } from '@/lib/request-user';
+import { sendNotificationEmail } from '@/lib/email';
 import { z } from 'zod';
 
 const userStatusSchema = z.object({
@@ -51,10 +52,16 @@ export async function POST(request: Request) {
 
     const target = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true },
+      select: { id: true, role: true, name: true, email: true, isBlocked: true },
     });
     if (!target || target.role !== 'user') {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+    if (target.isBlocked === isBlocked) {
+      return NextResponse.json(
+        { message: 'User access already has the requested status', user: target, emailSent: null },
+        { status: 200 }
+      );
     }
 
     const user = await prisma.user.update({
@@ -63,7 +70,30 @@ export async function POST(request: Request) {
       select: { id: true, name: true, email: true, isBlocked: true },
     });
 
-    return NextResponse.json({ message: 'User status updated', user }, { status: 200 });
+    let emailSent = true;
+    try {
+      await sendNotificationEmail({
+        to: user.email,
+        recipientName: user.name,
+        subject: isBlocked ? 'Account access update' : 'Account access restored',
+        heading: isBlocked ? 'Account access restricted' : 'Account access restored',
+        message: isBlocked
+          ? 'An administrator has temporarily restricted access to your Meridian account. Contact support if you believe this was a mistake.'
+          : 'An administrator has restored access to your Meridian account.',
+        details: [
+          { label: 'Account status', value: isBlocked ? 'Access restricted' : 'Active' },
+          { label: 'Reference', value: user.id },
+        ],
+      });
+    } catch (emailError) {
+      emailSent = false;
+      console.error('User access notification email failed:', emailError);
+    }
+
+    return NextResponse.json(
+      { message: 'User status updated', user, emailSent },
+      { status: 200 }
+    );
   } catch (error) {
     console.error('Admin user status error:', error);
     return NextResponse.json({ error: 'Unable to update user status' }, { status: 500 });

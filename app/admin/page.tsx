@@ -129,7 +129,12 @@ export default function AdminPage() {
       if (!response.ok) {
         throw new Error(data.error || 'Admin action failed');
       }
-      setNotice(data.message || 'Action completed');
+      const notice = data.emailSent === false
+        ? `${data.message || 'Action completed'}. The notification email could not be sent.`
+        : data.emailSent === true
+          ? `${data.message || 'Action completed'}. Email sent.`
+          : data.message || 'Action completed';
+      setNotice(notice);
       await loadData();
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'Admin action failed');

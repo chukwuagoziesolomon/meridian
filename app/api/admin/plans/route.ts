@@ -131,7 +131,31 @@ export async function POST(request: Request) {
       if (!result) {
         return NextResponse.json({ error: 'Investment not found or already settled' }, { status: 404 });
       }
-      return NextResponse.json({ message: 'Investment value increased', plan: result }, { status: 200 });
+
+      let emailSent = true;
+      try {
+        await sendNotificationEmail({
+          to: result.user.email,
+          recipientName: result.user.name,
+          subject: 'Investment value updated',
+          heading: 'Investment value updated',
+          message: 'An administrator recorded an increase to your investment value. This confirms an in-app adjustment, not an external asset purchase or payment.',
+          details: [
+            { label: 'Plan', value: result.name },
+            { label: 'Adjustment', value: `+$${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+            { label: 'Current value', value: `$${result.currentValue.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+            { label: 'Reference', value: result.id },
+          ],
+        });
+      } catch (emailError) {
+        emailSent = false;
+        console.error('Investment adjustment email failed:', emailError);
+      }
+
+      return NextResponse.json(
+        { message: 'Investment value increased', plan: result, emailSent },
+        { status: 200 }
+      );
     }
 
     const settlement = await prisma.$transaction(async (tx) => {
