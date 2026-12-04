@@ -98,7 +98,7 @@ export default function DashboardShell({
                 </div>
               </div>
             ))}
-            {user?.role === 'admin' && (
+            {(user?.role === 'admin' || pathname.startsWith('/admin')) && (
               <div>
                 <p className="mb-1.5 px-3 font-mono text-[10px] uppercase tracking-[0.2em] text-mist/60">
                   Administration

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Link from 'next/link';
 import DashboardShell from '@/components/DashboardShell';
 import { Clock, Check, X, AlertTriangle, RefreshCw } from 'lucide-react';
 
@@ -105,6 +106,13 @@ export default function AdminWithdrawalsPage() {
           {error}
         </div>
       )}
+
+      <Link
+        href="/admin"
+        className="mt-4 inline-flex rounded-full border border-brass/30 px-4 py-2 text-xs text-parchment transition-colors hover:border-brass"
+      >
+        Open full admin console
+      </Link>
 
       {/* Pending approvals */}
       <div className="mt-6">

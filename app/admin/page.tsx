@@ -52,13 +52,14 @@ const sections: { id: AdminSection; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'deposits', label: 'Deposits' },
   { id: 'withdrawals', label: 'Withdrawals' },
-  { id: 'investments', label: 'Investments' },
-  { id: 'users', label: 'Users' },
+  { id: 'investments', label: 'Investments & settlement' },
+  { id: 'users', label: 'Users & access' },
 ];
 
 export default function AdminPage() {
   const { user, isLoading: authLoading } = useAuth();
   const [section, setSection] = useState<AdminSection>('overview');
+  const [hasAdminAccess, setHasAdminAccess] = useState<boolean | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [plans, setPlans] = useState<AdminPlan[]>([]);
   const [deposits, setDeposits] = useState<AdminDeposit[]>([]);
@@ -83,9 +84,13 @@ export default function AdminPage() {
       const payloads = await Promise.all(responses.map((response) => response.json()));
       const failedIndex = responses.findIndex((response) => !response.ok);
       if (failedIndex !== -1) {
+        if ([401, 403].includes(responses[failedIndex].status)) {
+          setHasAdminAccess(false);
+        }
         throw new Error(payloads[failedIndex].error || 'Failed to load admin data');
       }
 
+      setHasAdminAccess(true);
       setUsers(payloads[0].users);
       setPlans(payloads[1].plans);
       setDeposits(payloads[2].deposits);
@@ -98,12 +103,13 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    if (!authLoading && user?.role === 'admin') {
+    if (!authLoading && user) {
       loadData();
     } else if (!authLoading) {
+      setHasAdminAccess(false);
       setIsLoading(false);
     }
-  }, [authLoading, user?.role, loadData]);
+  }, [authLoading, user?.id, loadData]);
 
   async function performAction(
     key: string,
@@ -142,12 +148,26 @@ export default function AdminPage() {
     );
   }
 
-  if (user?.role !== 'admin') {
+  if (hasAdminAccess !== true) {
     return (
-      <DashboardShell title="Admin console" subtitle="Restricted area">
-        <div className="rounded-lg border border-loss/20 bg-loss/10 px-4 py-3 text-sm text-loss">
-          You do not have permission to access this page.
+      <DashboardShell title="Admin console" subtitle="Account operations">
+        <div className={`rounded-lg border px-4 py-3 text-sm ${
+          hasAdminAccess === false
+            ? 'border-loss/20 bg-loss/10 text-loss'
+            : 'border-brass/20 bg-ink-2 text-mist'
+        }`}>
+          {hasAdminAccess === false
+            ? 'You do not have permission to access this page.'
+            : error || 'Unable to verify admin access.'}
         </div>
+        {hasAdminAccess === null && (
+          <button
+            onClick={loadData}
+            className="mt-4 rounded-full border border-brass/30 px-4 py-2 text-xs text-parchment"
+          >
+            Retry
+          </button>
+        )}
       </DashboardShell>
     );
   }
@@ -213,6 +233,20 @@ export default function AdminPage() {
               adjustments, settle plans into user cash balances, and block or restore user access.
               Balance changes are recorded in transaction history.
             </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                onClick={() => setSection('users')}
+                className="rounded-full border border-brass/30 px-4 py-2 text-xs text-parchment hover:border-brass"
+              >
+                Manage users
+              </button>
+              <button
+                onClick={() => setSection('investments')}
+                className="rounded-full border border-brass/30 px-4 py-2 text-xs text-parchment hover:border-brass"
+              >
+                Increase or settle investments
+              </button>
+            </div>
           </div>
         </div>
       )}
