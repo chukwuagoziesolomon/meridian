@@ -19,6 +19,7 @@ export default function WithdrawalsPage() {
   const [destination, setDestination] = useState('');
   const [amount, setAmount] = useState('');
   const [step, setStep] = useState<'form' | 'processing' | 'done'>('form');
+  const [emailSent, setEmailSent] = useState<boolean | null>(null);
   const [withdrawals, setWithdrawals] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export default function WithdrawalsPage() {
       }
 
       setWithdrawals([data.withdrawal, ...withdrawals]);
+      setEmailSent(data.emailSent);
       setStep('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Withdrawal failed');
@@ -89,6 +91,7 @@ export default function WithdrawalsPage() {
     setAmount('');
     setDestination('');
     setError(null);
+    setEmailSent(null);
   }
 
   const pendingWithdrawals = withdrawals.filter((w) => w.status === 'pending');
@@ -264,6 +267,11 @@ export default function WithdrawalsPage() {
                 </p>
                 <p className="mt-1 text-xs text-brass">
                   Awaiting admin approval
+                </p>
+                <p className={`mt-2 text-xs ${emailSent ? 'text-gain' : 'text-loss'}`}>
+                  {emailSent
+                    ? 'A request confirmation was sent to your email.'
+                    : 'Email could not be sent. Please contact support.'}
                 </p>
                 <button
                   onClick={reset}

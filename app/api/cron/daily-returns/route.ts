@@ -1,13 +1,10 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { investmentPlans } from '@/lib/plans';
 
-const DAILY_RETURN_RATES: Record<string, number> = {
-  seedling: 0.0003,
-  grove: 0.0004,
-  canopy: 0.0005,
-};
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-export async function POST(request: Request) {
+async function processDailyReturns(request: Request) {
   const authHeader = request.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
 
@@ -24,49 +21,92 @@ export async function POST(request: Request) {
     const results = [];
 
     for (const plan of activePlans) {
-      const dailyRate = DAILY_RETURN_RATES[plan.planId] || 0.0003;
-      const dailyReturn = plan.currentValue * dailyRate;
-      const newValue = plan.currentValue + dailyReturn;
+      const planConfig = investmentPlans.find((p) => p.id === plan.planId);
+      if (!planConfig) {
+        console.warn(`Skipping plan ${plan.id}: no configuration for "${plan.planId}"`);
+        continue;
+      }
 
-      const updatedPlan = await prisma.plan.update({
-        where: { id: plan.id },
-        data: {
-          currentValue: newValue,
-          dailyReturn,
-          lastReturnAt: now,
-        },
-      });
+      const elapsedDays = Math.min(
+        planConfig.durationDays,
+        Math.max(0, Math.floor((now.getTime() - plan.createdAt.getTime()) / DAY_MS))
+      );
+      let expectedLastReturnAt = plan.lastReturnAt;
+      let lastProcessedDay = expectedLastReturnAt
+        ? Math.floor((expectedLastReturnAt.getTime() - plan.createdAt.getTime()) / DAY_MS)
+        : 0;
+      let currentValue = plan.currentValue;
+      let processedDays = 0;
 
-      await prisma.transaction.create({
-        data: {
-          userId: plan.userId,
-          type: 'dividend',
-          label: 'Daily return',
-          detail: `${plan.name} plan · ${(dailyRate * 100).toFixed(2)}% daily`,
-          amount: dailyReturn,
-          status: 'Completed',
-        },
-      });
+      while (lastProcessedDay < elapsedDays) {
+        const dayNumber = lastProcessedDay + 1;
+        const processedAt = new Date(plan.createdAt.getTime() + dayNumber * DAY_MS);
+        const dailyReturn = Math.round(currentValue * planConfig.dailyRate * 100) / 100;
+        const newValue = currentValue + dailyReturn;
+        const isFinalDay = dayNumber >= planConfig.durationDays;
 
-      await prisma.portfolioSnapshot.create({
-        data: {
-          userId: plan.userId,
-          date: now,
-          growth: newValue,
-          equity: plan.planId === 'canopy' ? 0.5 * newValue : plan.planId === 'grove' ? 0.45 * newValue : 0.3 * newValue,
-          fixedIncome: plan.planId === 'canopy' ? 0.2 * newValue : plan.planId === 'grove' ? 0.3 * newValue : 0.5 * newValue,
-          realAssets: plan.planId === 'canopy' ? 0.2 * newValue : plan.planId === 'grove' ? 0.15 * newValue : 0.1 * newValue,
-          privateCredit: plan.planId === 'canopy' ? 0.1 * newValue : plan.planId === 'grove' ? 0.1 * newValue : 0.1 * newValue,
-          contribution: 0,
-        },
-      });
+        const claimed = await prisma.$transaction(async (tx) => {
+          const claim = await tx.plan.updateMany({
+            where: {
+              id: plan.id,
+              status: 'active',
+              lastReturnAt: expectedLastReturnAt,
+            },
+            data: {
+              currentValue: newValue,
+              dailyReturn,
+              lastReturnAt: processedAt,
+              ...(isFinalDay && { status: 'completed' }),
+            },
+          });
 
-      results.push({
-        planId: plan.id,
-        userId: plan.userId,
-        dailyReturn,
-        newValue,
-      });
+          if (claim.count === 0) return false;
+
+          await tx.transaction.create({
+            data: {
+              userId: plan.userId,
+              type: 'dividend',
+              label: 'Daily return',
+              detail: `${plan.name} plan · ${(planConfig.dailyRate * 100).toFixed(2)}% daily`,
+              amount: dailyReturn,
+              date: processedAt,
+              status: 'Completed',
+            },
+          });
+
+          const isCompounding = planConfig.dailyRate > 0.1;
+          await tx.portfolioSnapshot.create({
+            data: {
+              userId: plan.userId,
+              date: processedAt,
+              growth: newValue,
+              equity: (isCompounding ? 0.5 : 0.3) * newValue,
+              fixedIncome: (isCompounding ? 0.2 : 0.5) * newValue,
+              realAssets: (isCompounding ? 0.2 : 0.1) * newValue,
+              privateCredit: 0.1 * newValue,
+              contribution: 0,
+            },
+          });
+
+          return true;
+        });
+
+        if (!claimed) break;
+
+        currentValue = newValue;
+        expectedLastReturnAt = processedAt;
+        lastProcessedDay = dayNumber;
+        processedDays += 1;
+      }
+
+      if (processedDays > 0) {
+        results.push({
+          planId: plan.id,
+          processedDays,
+          currentValue,
+          status: lastProcessedDay >= planConfig.durationDays ? 'completed' : 'active',
+        });
+      }
     }
 
     return NextResponse.json({
@@ -79,6 +119,7 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET() {
-  return NextResponse.json({ message: 'Use POST to trigger daily returns' }, { status: 200 });
-}
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const GET = processDailyReturns;
+export const POST = processDailyReturns;

@@ -18,7 +18,13 @@ import {
 } from 'recharts';
 import { ArrowUpRight, ArrowDownRight, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { DashboardStats, Snapshot, ActivityItem } from '@/types/dashboard';
+import type {
+  DashboardStats,
+  Snapshot,
+  ActivityItem,
+  PlanAllocation,
+  DailyContribution,
+} from '@/types/dashboard';
 
 const COLORS = ['#2C7A64', '#C8A24A', '#6FBF97', '#8C7135'];
 
@@ -49,18 +55,17 @@ function StatCard({ s, i }: { s: DashboardStats; i: number }) {
           decimals={s.decimals ?? 0}
         />
       </p>
-      <div
-        className={`mt-2 flex items-center gap-1 text-xs ${
-          s.up ? 'text-gain' : 'text-loss'
-        }`}
-      >
-        {s.up ? (
-          <ArrowUpRight size={13} />
-        ) : (
-          <ArrowDownRight size={13} />
-        )}
-        {s.change}
-      </div>
+      {s.change && (
+        <div
+          className={`mt-2 flex items-center gap-1 text-xs ${
+            s.up === undefined ? 'text-mist' : s.up ? 'text-gain' : 'text-loss'
+          }`}
+        >
+          {s.up === true && <ArrowUpRight size={13} />}
+          {s.up === false && <ArrowDownRight size={13} />}
+          {s.change}
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -69,6 +74,8 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats[]>([]);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
+  const [allocation, setAllocation] = useState<PlanAllocation[]>([]);
+  const [contributions, setContributions] = useState<DailyContribution[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -83,15 +90,18 @@ export default function DashboardPage() {
         if (!dashboardRes.ok) {
           throw new Error('Failed to load dashboard data');
         }
+        if (!chartsRes.ok) {
+          throw new Error('Failed to load dashboard charts');
+        }
 
         const dashboardData = await dashboardRes.json();
         setStats(dashboardData.stats);
         setActivity(dashboardData.activity);
 
-        if (chartsRes.ok) {
-          const chartsData = await chartsRes.json();
-          setSnapshots(chartsData.snapshots);
-        }
+        const chartsData = await chartsRes.json();
+        setSnapshots(chartsData.snapshots);
+        setAllocation(chartsData.allocation);
+        setContributions(chartsData.contributions);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Something went wrong');
       } finally {
@@ -126,22 +136,18 @@ export default function DashboardPage() {
     v: Math.round(s.growth),
   }));
 
-  const latestSnapshot = snapshots[snapshots.length - 1];
-  const totalGrowth = latestSnapshot?.growth || 0;
+  const allocationData = allocation.filter((item) => item.value > 0);
 
-  const allocationData = latestSnapshot
-    ? [
-        { name: 'Equities', value: Math.round((latestSnapshot.equity / totalGrowth) * 100), color: '#2C7A64' },
-        { name: 'Fixed Income', value: Math.round((latestSnapshot.fixedIncome / totalGrowth) * 100), color: '#C8A24A' },
-        { name: 'Real Assets', value: Math.round((latestSnapshot.realAssets / totalGrowth) * 100), color: '#6FBF97' },
-        { name: 'Private Credit', value: Math.round((latestSnapshot.privateCredit / totalGrowth) * 100), color: '#8C7135' },
-      ].filter((item) => item.value > 0)
-    : [];
-
-  const contributionsData = snapshots.map((s) => ({
-    m: new Date(s.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-    v: Math.round(s.contribution),
+  const contributionsData = contributions.map((item) => ({
+    m: new Date(`${item.date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    v: Math.round(item.amount),
   }));
+  const periodChange =
+    snapshots.length > 1 && snapshots[0].growth !== 0
+      ? ((snapshots[snapshots.length - 1].growth - snapshots[0].growth) /
+          snapshots[0].growth) *
+        100
+      : null;
 
   return (
     <DashboardShell
@@ -168,51 +174,61 @@ export default function DashboardPage() {
               </p>
               <p className="text-xs text-mist">Last 30 days</p>
             </div>
-            <span className="flex items-center gap-1 rounded-full bg-gain/10 px-2.5 py-1 text-xs text-gain">
-              <TrendingUp size={12} /> +42.2%
-            </span>
+            {periodChange !== null && Number.isFinite(periodChange) && (
+              <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs ${
+                periodChange >= 0 ? 'bg-gain/10 text-gain' : 'bg-loss/10 text-loss'
+              }`}>
+                <TrendingUp size={12} /> {periodChange >= 0 ? '+' : ''}{periodChange.toFixed(1)}%
+              </span>
+            )}
           </div>
-          <ResponsiveContainer width="100%" height={260}>
-            <AreaChart data={growthData} margin={{ left: -20, right: 10 }}>
-              <defs>
-                <linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#C8A24A" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#C8A24A" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis
-                dataKey="m"
-                stroke="#B9C7C1"
-                fontSize={11}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                stroke="#B9C7C1"
-                fontSize={11}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: '#0F2A24',
-                  border: '1px solid rgba(200,162,74,0.2)',
-                  borderRadius: 10,
-                  fontSize: 12,
-                  color: '#F2ECDD',
-                }}
-                formatter={(v: number) => [`$${v.toLocaleString()}`, 'Value']}
-              />
-              <Area
-                type="monotone"
-                dataKey="v"
-                stroke="#E0BE6E"
-                strokeWidth={2}
-                fill="url(#growthFill)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          {growthData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={260}>
+              <AreaChart data={growthData} margin={{ left: -20, right: 10 }}>
+                <defs>
+                  <linearGradient id="growthFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#C8A24A" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#C8A24A" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis
+                  dataKey="m"
+                  stroke="#B9C7C1"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                />
+                <YAxis
+                  stroke="#B9C7C1"
+                  fontSize={11}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
+                />
+                <Tooltip
+                  contentStyle={{
+                    background: '#0F2A24',
+                    border: '1px solid rgba(200,162,74,0.2)',
+                    borderRadius: 10,
+                    fontSize: 12,
+                    color: '#F2ECDD',
+                  }}
+                  formatter={(v: number) => [`$${v.toLocaleString()}`, 'Value']}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="v"
+                  stroke="#E0BE6E"
+                  strokeWidth={2}
+                  fill="url(#growthFill)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-[260px] items-center justify-center text-sm text-mist">
+              No portfolio history recorded yet.
+            </div>
+          )}
         </motion.div>
 
         <motion.div
@@ -222,50 +238,63 @@ export default function DashboardPage() {
           className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-6"
         >
           <p className="font-display text-lg text-parchment">Allocation</p>
-          <p className="text-xs text-mist">Current weights</p>
-          <ResponsiveContainer width="100%" height={180}>
-            <PieChart>
-              <Pie
-                data={allocationData}
-                dataKey="value"
-                innerRadius={45}
-                outerRadius={72}
-                paddingAngle={3}
-                startAngle={90}
-                endAngle={-270}
-              >
-                {allocationData.map((a, index) => (
-                  <Cell key={a.name} fill={COLORS[index % COLORS.length]} stroke="none" />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{
-                  background: '#0F2A24',
-                  border: '1px solid rgba(200,162,74,0.2)',
-                  borderRadius: 10,
-                  fontSize: 12,
-                  color: '#F2ECDD',
-                }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="mt-2 space-y-2">
-            {allocationData.map((a, i) => (
-              <div
-                key={a.name}
-                className="flex items-center justify-between text-xs"
-              >
-                <span className="flex items-center gap-2 text-mist">
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: COLORS[i % COLORS.length] }}
+          <p className="text-xs text-mist">By investment plan</p>
+          {allocationData.length > 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height={180}>
+                <PieChart>
+                  <Pie
+                    data={allocationData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={45}
+                    outerRadius={72}
+                    paddingAngle={3}
+                    startAngle={90}
+                    endAngle={-270}
+                  >
+                    {allocationData.map((a, index) => (
+                      <Cell key={a.planId} fill={COLORS[index % COLORS.length]} stroke="none" />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      background: '#0F2A24',
+                      border: '1px solid rgba(200,162,74,0.2)',
+                      borderRadius: 10,
+                      fontSize: 12,
+                      color: '#F2ECDD',
+                    }}
+                    formatter={(value: number, _name, item) => [
+                      `${Number(value).toFixed(1)}% · $${item.payload.amount.toLocaleString()}`,
+                      item.payload.name,
+                    ]}
                   />
-                  {a.name}
-                </span>
-                <span className="font-mono text-parchment">{a.value}%</span>
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="mt-2 space-y-2">
+                {allocationData.map((a, i) => (
+                  <div
+                    key={a.planId}
+                    className="flex items-center justify-between text-xs"
+                  >
+                    <span className="flex items-center gap-2 text-mist">
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: COLORS[i % COLORS.length] }}
+                      />
+                      {a.name}
+                    </span>
+                    <span className="font-mono text-parchment">{a.value.toFixed(1)}%</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          ) : (
+            <p className="flex h-[220px] items-center justify-center text-sm text-mist">
+              No invested plans yet.
+            </p>
+          )}
         </motion.div>
       </div>
 
@@ -280,8 +309,9 @@ export default function DashboardPage() {
             Contributions
           </p>
           <p className="text-xs text-mist">Daily deposits</p>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={contributionsData} margin={{ left: -20 }}>
+          {contributionsData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={contributionsData} margin={{ left: -20 }}>
               <XAxis
                 dataKey="m"
                 stroke="#B9C7C1"
@@ -299,9 +329,14 @@ export default function DashboardPage() {
                   color: '#F2ECDD',
                 }}
               />
-              <Bar dataKey="v" fill="#2C7A64" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+                <Bar dataKey="v" fill="#2C7A64" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-[180px] items-center justify-center text-sm text-mist">
+              No deposits recorded in the last 30 days.
+            </div>
+          )}
         </motion.div>
 
         <motion.div

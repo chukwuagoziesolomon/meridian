@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { sendNotificationEmail } from '@/lib/email';
 import { z } from 'zod';
 
 const withdrawalSchema = z.object({
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
 
   const user = await prisma.user.findUnique({
     where: { id: token },
-    select: { id: true },
+    select: { id: true, email: true, name: true },
   });
 
   if (!user) {
@@ -71,8 +72,29 @@ export async function POST(request: Request) {
       },
     });
 
+    let emailSent = true;
+    try {
+      await sendNotificationEmail({
+        to: user.email,
+        recipientName: user.name,
+        subject: 'Withdrawal request received',
+        heading: 'Withdrawal request received',
+        message: 'Your withdrawal request has been submitted and is waiting for review. This email confirms the request, not that funds have been sent.',
+        details: [
+          { label: 'Amount', value: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+          { label: 'Destination type', value: destinationType },
+          { label: 'Destination', value: destination },
+          { label: 'Status', value: 'Pending review' },
+          { label: 'Reference', value: withdrawal.id },
+        ],
+      });
+    } catch (emailError) {
+      emailSent = false;
+      console.error('Withdrawal request email failed:', emailError);
+    }
+
     return NextResponse.json(
-      { message: 'Withdrawal request submitted for approval', withdrawal },
+      { message: 'Withdrawal request submitted for approval', withdrawal, emailSent },
       { status: 201 }
     );
   } catch (error) {

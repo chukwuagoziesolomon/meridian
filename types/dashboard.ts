@@ -4,7 +4,7 @@ export interface DashboardStats {
   prefix?: string;
   suffix?: string;
   change: string;
-  up: boolean;
+  up?: boolean;
   decimals?: number;
 }
 
@@ -17,6 +17,18 @@ export interface Snapshot {
   realAssets: number;
   privateCredit: number;
   contribution: number;
+}
+
+export interface PlanAllocation {
+  planId: string;
+  name: string;
+  amount: number;
+  value: number;
+}
+
+export interface DailyContribution {
+  date: string;
+  amount: number;
 }
 
 export interface ActivityItem {

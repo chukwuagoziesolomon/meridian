@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { sendNotificationEmail } from '@/lib/email';
 import { z } from 'zod';
 
 const depositSchema = z.object({
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
 
   const user = await prisma.user.findUnique({
     where: { id: token },
-    select: { id: true },
+    select: { id: true, email: true, name: true },
   });
 
   if (!user) {
@@ -73,10 +74,34 @@ export async function POST(request: Request) {
       });
     }
 
+    let emailSent = true;
+    try {
+      await sendNotificationEmail({
+        to: user.email,
+        recipientName: user.name,
+        subject: method === 'crypto' ? 'Deposit submitted' : 'Deposit recorded',
+        heading: method === 'crypto' ? 'Deposit submitted' : 'Deposit recorded',
+        message:
+          method === 'crypto'
+            ? 'We received your deposit details. The deposit remains pending until it is confirmed.'
+            : 'Your deposit details were recorded. This email confirms the in-app record, not external settlement.',
+        details: [
+          { label: 'Amount', value: `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+          { label: 'Method', value: method },
+          { label: 'Status', value: method === 'crypto' ? 'Pending confirmation' : 'Recorded' },
+          { label: 'Reference', value: deposit.id },
+        ],
+      });
+    } catch (emailError) {
+      emailSent = false;
+      console.error('Deposit notification email failed:', emailError);
+    }
+
     return NextResponse.json(
       {
         message: method === 'crypto' ? 'Deposit pending confirmation' : 'Deposit completed',
         deposit,
+        emailSent,
       },
       { status: 201 }
     );

@@ -20,6 +20,8 @@ export async function GET(request: Request) {
     totalDeposits,
     totalWithdrawals,
     totalInvested,
+    thisYearDeposits,
+    investmentPlans,
     recentTx,
     recentDeposits,
     recentWithdrawals,
@@ -35,6 +37,19 @@ export async function GET(request: Request) {
     prisma.transaction.aggregate({
       where: { userId: user.id, type: 'invest', status: 'Completed' },
       _sum: { amount: true },
+    }),
+    prisma.transaction.aggregate({
+      where: {
+        userId: user.id,
+        type: 'deposit',
+        status: 'Completed',
+        date: { gte: new Date(new Date().getFullYear(), 0, 1) },
+      },
+      _sum: { amount: true },
+    }),
+    prisma.plan.findMany({
+      where: { userId: user.id },
+      select: { invested: true, currentValue: true, createdAt: true },
     }),
     prisma.transaction.findMany({
       where: { userId: user.id },
@@ -55,8 +70,31 @@ export async function GET(request: Request) {
 
   const depositsSum = totalDeposits._sum.amount ?? 0;
   const withdrawalsSum = totalWithdrawals._sum.amount ?? 0;
-  const cashAvailable = depositsSum - withdrawalsSum - (totalInvested._sum.amount ?? 0);
-  const yearlyDeposits = depositsSum;
+  const cashAvailable = Math.max(
+    0,
+    depositsSum - withdrawalsSum - (totalInvested._sum.amount ?? 0)
+  );
+  const yearlyDeposits = thisYearDeposits._sum.amount ?? 0;
+  const investedPrincipal = investmentPlans.reduce((total, plan) => total + plan.invested, 0);
+  const currentPlanValue = investmentPlans.reduce(
+    (total, plan) => total + (plan.currentValue > 0 ? plan.currentValue : plan.invested),
+    0
+  );
+  const firstInvestmentAt = investmentPlans.reduce<Date | null>(
+    (first, plan) => (first === null || plan.createdAt < first ? plan.createdAt : first),
+    null
+  );
+  const elapsedDays = firstInvestmentAt
+    ? Math.max(1, (Date.now() - firstInvestmentAt.getTime()) / (24 * 60 * 60 * 1000))
+    : 0;
+  const annualizedReturn =
+    investedPrincipal > 0 && currentPlanValue > 0 && elapsedDays > 0
+      ? (Math.pow(currentPlanValue / investedPrincipal, 365 / elapsedDays) - 1) * 100
+      : 0;
+  const totalReturnPct =
+    investedPrincipal > 0
+      ? ((currentPlanValue - investedPrincipal) / investedPrincipal) * 100
+      : null;
 
   const activity = [
     ...recentTx.map((t) => ({
@@ -81,32 +119,33 @@ export async function GET(request: Request) {
   const stats = [
     {
       label: 'Total portfolio value',
-      value: cashAvailable + (totalInvested._sum.amount ?? 0),
+      value: cashAvailable + currentPlanValue,
       prefix: '$',
-      change: '+8.4%',
-      up: true,
+      change:
+        totalReturnPct === null
+          ? 'No investment history'
+          : `${totalReturnPct >= 0 ? '+' : ''}${totalReturnPct.toFixed(1)}% total return`,
+      up: totalReturnPct === null || totalReturnPct === 0 ? undefined : totalReturnPct > 0,
     },
     {
-      label: 'This year',
+      label: 'Deposited this year',
       value: yearlyDeposits,
       prefix: '+$',
-      change: '+9.2%',
-      up: true,
+      change: 'Since January 1',
     },
     {
       label: 'Annualized return',
-      value: 11.4,
+      value: Number.isFinite(annualizedReturn) ? annualizedReturn : 0,
       suffix: '%',
-      change: '10yr avg',
-      up: true,
+      change: investmentPlans.length > 0 ? 'Since first investment' : 'No investment history',
+      up: annualizedReturn === 0 ? undefined : annualizedReturn > 0,
       decimals: 1,
     },
     {
       label: 'Cash available',
       value: Math.max(0, cashAvailable),
       prefix: '$',
-      change: '-1.2%',
-      up: false,
+      change: 'Available balance',
     },
   ];
 

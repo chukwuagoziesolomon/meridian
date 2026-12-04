@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import MarketingNav from '@/components/MarketingNav';
 import GrowthRing from '@/components/GrowthRing';
+import { investmentPlans } from '@/lib/plans';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -269,21 +270,17 @@ export default function LandingPage() {
             className="mb-16 max-w-xl"
           >
             <p className="mb-3 font-mono text-xs uppercase tracking-[0.25em] text-brass">
-              Fees
+              Investment plans
             </p>
             <h2 className="font-display text-3xl text-parchment md:text-4xl">
-              One fee. No surprises in the mail.
+              Choose the plan that matches your capital.
             </h2>
           </motion.div>
 
-          <div className="grid gap-6 md:grid-cols-3">
-            {[
-              { tier: 'Seedling', min: '$10,000', fee: '0.65%' },
-              { tier: 'Grove', min: '$250,000', fee: '0.45%', featured: true },
-              { tier: 'Canopy', min: '$1,000,000', fee: '0.30%' },
-            ].map((p, i) => (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {investmentPlans.map((p, i) => (
               <motion.div
-                key={p.tier}
+                key={p.id}
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: '-60px' }}
@@ -294,14 +291,25 @@ export default function LandingPage() {
                     : 'border-brass/15 bg-ink-2'
                 }`}
               >
-                <p className="font-display text-xl text-parchment">
-                  {p.tier}
+                <p className="text-center text-xs uppercase tracking-[0.16em] text-mist">
+                  {p.displayName}
                 </p>
-                <p className="mt-1 text-xs text-mist">Minimum {p.min}</p>
-                <p className="mt-6 font-display text-4xl text-brass">
-                  {p.fee}
+                <p className="mt-5 text-center font-display text-4xl leading-tight text-brass">
+                  {p.dailyRate * 100}% daily
+                  <br />
+                  for {p.duration}
                 </p>
-                <p className="mt-1 text-xs text-mist">annually, billed quarterly</p>
+                <div className="mt-6 space-y-0 text-center text-sm">
+                  <p className="border-t border-brass/20 py-3 text-mist">
+                    Minimum: ${p.min.toLocaleString()}
+                  </p>
+                  <p className="border-t border-brass/20 py-3 text-mist">
+                    Maximum: {p.max ? `$${p.max.toLocaleString()}` : 'Unlimited'}
+                  </p>
+                  <p className="border-y border-brass/20 py-3 text-mist">
+                    Principal: {p.principal} · Withdrawal: {p.withdrawal}
+                  </p>
+                </div>
                 <Link
                   href="/login"
                   className={`mt-8 flex items-center justify-center gap-1.5 rounded-full py-3 text-sm font-medium transition-colors ${
@@ -315,6 +323,52 @@ export default function LandingPage() {
                 </Link>
               </motion.div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* COMPANY RECORD */}
+      <section className="border-t border-brass/10 px-6 py-20">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 md:grid-cols-[320px_1fr]">
+          <a
+            href="/certificate.png"
+            target="_blank"
+            rel="noreferrer"
+            className="block overflow-hidden rounded-xl border border-brass/20 bg-white p-3 shadow-[0_20px_60px_-30px_rgba(200,162,74,0.35)] transition-transform hover:-translate-y-1"
+            aria-label="Open company certificate"
+          >
+            <img
+              src="/certificate.png"
+              alt="Submitted certificate of incorporation document"
+              className="h-auto w-full"
+            />
+          </a>
+          <div>
+            <p className="mb-3 font-mono text-xs uppercase tracking-[0.25em] text-brass">
+              Company record
+            </p>
+            <h2 className="font-display text-3xl text-parchment md:text-4xl">
+              Review our incorporation record
+            </h2>
+            <p className="mt-5 max-w-2xl leading-relaxed text-mist">
+              A copy of the certificate supplied to Meridian is available for
+              account holders and prospective investors to review before funding
+              an account.
+            </p>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-mist/80">
+              The document shown is a user-submitted record and should be
+              independently verified with the issuing authority before relying
+              on it.
+            </p>
+            <a
+              href="/certificate.png"
+              target="_blank"
+              rel="noreferrer"
+              className="mt-7 inline-flex items-center gap-2 rounded-full border border-brass/30 px-5 py-3 text-sm text-parchment transition-colors hover:border-brass"
+            >
+              View full certificate
+              <ArrowUpRight size={14} />
+            </a>
           </div>
         </div>
       </section>

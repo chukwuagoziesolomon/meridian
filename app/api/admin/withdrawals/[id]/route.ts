@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { sendNotificationEmail } from '@/lib/email';
 import { z } from 'zod';
 
 const approveSchema = z.object({
@@ -38,6 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const withdrawal = await prisma.withdrawal.findUnique({
       where: { id: withdrawalId },
+      include: { user: { select: { email: true, name: true } } },
     });
 
     if (!withdrawal) {
@@ -70,7 +72,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         },
       });
 
-      return NextResponse.json({ message: 'Withdrawal approved', withdrawal: updated }, { status: 200 });
+      let emailSent = true;
+      try {
+        await sendNotificationEmail({
+          to: withdrawal.user.email,
+          recipientName: withdrawal.user.name,
+          subject: 'Withdrawal approved',
+          heading: 'Withdrawal approved',
+          message: 'Your withdrawal request has been approved. This confirms approval; check your account for the transfer status.',
+          details: [
+            { label: 'Amount', value: `$${withdrawal.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+            { label: 'Status', value: 'Approved' },
+            { label: 'Reference', value: withdrawal.id },
+          ],
+        });
+      } catch (emailError) {
+        emailSent = false;
+        console.error('Withdrawal approval email failed:', emailError);
+      }
+
+      return NextResponse.json(
+        { message: 'Withdrawal approved', withdrawal: updated, emailSent },
+        { status: 200 }
+      );
     } else {
       const updated = await prisma.withdrawal.update({
         where: { id: withdrawalId },
@@ -82,7 +106,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         },
       });
 
-      return NextResponse.json({ message: 'Withdrawal rejected', withdrawal: updated }, { status: 200 });
+      let emailSent = true;
+      try {
+        await sendNotificationEmail({
+          to: withdrawal.user.email,
+          recipientName: withdrawal.user.name,
+          subject: 'Withdrawal update',
+          heading: 'Withdrawal request update',
+          message: 'Your withdrawal request was not approved. Contact support if you need more information.',
+          details: [
+            { label: 'Amount', value: `$${withdrawal.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD` },
+            { label: 'Status', value: 'Rejected' },
+            { label: 'Reason', value: reason ?? 'No reason provided' },
+            { label: 'Reference', value: withdrawal.id },
+          ],
+        });
+      } catch (emailError) {
+        emailSent = false;
+        console.error('Withdrawal rejection email failed:', emailError);
+      }
+
+      return NextResponse.json(
+        { message: 'Withdrawal rejected', withdrawal: updated, emailSent },
+        { status: 200 }
+      );
     }
   } catch (error) {
     console.error('Admin withdrawal action error:', error);

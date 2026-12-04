@@ -3,57 +3,19 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import DashboardShell from '@/components/DashboardShell';
+import { investmentPlans as plans } from '@/lib/plans';
 import {
-  Leaf,
-  TreeDeciduous,
-  Trees,
   ArrowRight,
   Check,
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
 
-const plans = [
-  {
-    id: 'seedling',
-    name: 'Seedling',
-    icon: Leaf,
-    min: 1000,
-    range: '6–9%',
-    risk: 'Conservative',
-    lock: 'No lock-in',
-    fee: '0.65%',
-    desc: 'Mostly fixed income and blue-chip equities. Built for capital preservation with modest growth.',
-  },
-  {
-    id: 'grove',
-    name: 'Grove',
-    icon: TreeDeciduous,
-    min: 10000,
-    range: '9–13%',
-    risk: 'Balanced',
-    lock: '90-day notice',
-    fee: '0.45%',
-    desc: 'A diversified core of global equities, real assets, and credit. Our most popular plan.',
-    featured: true,
-  },
-  {
-    id: 'canopy',
-    name: 'Canopy',
-    icon: Trees,
-    min: 50000,
-    range: '13–18%',
-    risk: 'Growth',
-    lock: '1-year lock-in',
-    fee: '0.30%',
-    desc: 'Higher equity weight and private credit access for investors with a longer runway.',
-  },
-];
-
 export default function PlansPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [amount, setAmount] = useState('');
   const [step, setStep] = useState<'idle' | 'processing' | 'done'>('idle');
+  const [emailSent, setEmailSent] = useState<boolean | null>(null);
   const [activePlans, setActivePlans] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -102,17 +64,17 @@ export default function PlansPage() {
         throw new Error(data.error || 'Investment failed');
       }
 
-      setActivePlans((prev) => {
-        const exists = prev.find((p) => p.planId === selected);
-        if (exists) {
-          return prev.map((p) =>
-            p.planId === selected
-              ? { ...p, invested: p.invested + Number(amount), currentValue: (p.currentValue || p.invested) + Number(amount) }
-              : p
-          );
-        }
-        return [...prev, { ...data.plan, currentValue: Number(amount), dailyReturn: 0 }];
-      });
+      setEmailSent(data.emailSent);
+      setActivePlans((prev) => [
+        {
+          ...data.plan,
+          currentValue: Number(amount),
+          dailyReturn: 0,
+          elapsedDays: 0,
+          durationDays: activePlan?.durationDays,
+        },
+        ...prev,
+      ]);
 
       setStep('done');
     } catch (err) {
@@ -145,6 +107,7 @@ export default function PlansPage() {
     setAmount('');
     setStep('idle');
     setError(null);
+    setEmailSent(null);
   }
 
   return (
@@ -177,7 +140,7 @@ export default function PlansPage() {
                   className="card-grain rounded-2xl border border-brass/15 bg-ink-2 p-5"
                 >
                   <div className="flex items-center justify-between">
-                    <p className="text-sm text-parchment">{a.name} plan</p>
+                    <p className="text-sm text-parchment">{a.name}</p>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs ${
                       a.status === 'active' ? 'bg-brass/15 text-brass' : 'bg-mist/15 text-mist'
                     }`}>
@@ -192,6 +155,29 @@ export default function PlansPage() {
                     <p className="mt-1 text-xs text-gain">
                       +${dailyReturn.toFixed(2)} today
                     </p>
+                  )}
+                  {a.durationDays !== null && a.durationDays !== undefined && (
+                    <div className="mt-4">
+                      <div className="flex justify-between text-xs text-mist">
+                        <span>Investment term</span>
+                        <span>Day {a.elapsedDays} of {a.durationDays}</span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-brass/10">
+                        <div
+                          className="h-full rounded-full bg-gain transition-all"
+                          style={{
+                            width: `${Math.min(100, (a.elapsedDays / a.durationDays) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="mt-2 text-xs text-mist">
+                        {a.status === 'completed'
+                          ? 'Investment term completed'
+                          : a.remainingDays === 0
+                            ? 'Term elapsed; final daily return is awaiting processing'
+                            : `${a.remainingDays} days remaining · returns are recorded daily`}
+                      </p>
+                    </div>
                   )}
                   <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-brass/10">
                     <motion.div
@@ -242,7 +228,7 @@ export default function PlansPage() {
       <p className="mb-4 font-display text-lg text-parchment">
         Available plans
       </p>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {plans.map((p, i) => (
           <motion.div
             key={p.id}
@@ -255,29 +241,33 @@ export default function PlansPage() {
                 : 'border-brass/15 bg-ink-2'
             }`}
           >
-            <p.icon size={22} className="text-brass" />
-            <p className="mt-5 font-display text-xl text-parchment">
-              {p.name}
+            <p className="text-center text-xs uppercase tracking-[0.16em] text-mist">
+              {p.category === 'Professional' && p.id.startsWith('compounding')
+                ? 'Professional Compounding'
+                : p.category === 'Professional'
+                  ? 'Professional Plan'
+                  : p.displayName}
             </p>
-            <p className="mt-1 text-xs text-mist">Minimum ${p.min.toLocaleString()}</p>
-            <p className="mt-5 font-display text-3xl text-brass">
-              {p.range}
-              <span className="text-sm text-mist"> / yr</span>
+            <p className={`mt-5 text-center font-display text-4xl leading-tight ${
+              p.featured ? 'text-brass' : p.id === 'professional' ? 'text-sky-400' : 'text-parchment'
+            }`}>
+              {p.dailyRate * 100}% daily
+              <br />
+              for {p.duration}
             </p>
-            <p className="mt-4 text-sm leading-relaxed text-mist">{p.desc}</p>
 
-            <div className="mt-5 space-y-2 border-t border-brass/10 pt-4 text-xs">
-              <div className="flex justify-between">
-                <span className="text-mist">Risk profile</span>
-                <span className="text-parchment">{p.risk}</span>
+            <div className="mt-8 space-y-0 text-center text-sm">
+              <div className="border-t border-brass/20 py-4 text-mist">
+                Minimum: ${p.min.toLocaleString()}
               </div>
-              <div className="flex justify-between">
-                <span className="text-mist">Liquidity</span>
-                <span className="text-parchment">{p.lock}</span>
+              <div className="border-t border-brass/20 py-4 text-mist">
+                Maximum: {p.max ? `$${p.max.toLocaleString()}` : 'Unlimited'}
               </div>
-              <div className="flex justify-between">
-                <span className="text-mist">Management fee</span>
-                <span className="text-parchment">{p.fee}</span>
+              <div className="border-t border-brass/20 py-4 text-mist">
+                Principal: {p.principal}
+              </div>
+              <div className="border-y border-brass/20 py-4 text-mist">
+                Withdrawal: {p.withdrawal}
               </div>
             </div>
 
@@ -289,7 +279,7 @@ export default function PlansPage() {
                   : 'border border-brass/30 text-parchment hover:border-brass'
               }`}
             >
-              Invest in {p.name} <ArrowRight size={14} />
+              Invest in {p.displayName} <ArrowRight size={14} />
             </button>
           </motion.div>
         ))}
@@ -324,15 +314,15 @@ export default function PlansPage() {
                     className="space-y-5"
                   >
                     <div className="flex items-center gap-3">
-                      {activePlan && (
-                        <activePlan.icon size={20} className="text-brass" />
-                      )}
                       <div>
                         <p className="font-display text-lg text-parchment">
-                          Invest in {activePlan?.name}
+                          Invest in {activePlan?.displayName}
                         </p>
                         <p className="text-xs text-mist">
-                          Minimum ${activePlan?.min.toLocaleString()}
+                          ${activePlan?.min.toLocaleString()}
+                          {activePlan?.max
+                            ? ` – $${activePlan.max.toLocaleString()}`
+                            : ' and above'}
                         </p>
                       </div>
                     </div>
@@ -348,6 +338,7 @@ export default function PlansPage() {
                       <input
                         type="number"
                         min={activePlan?.min}
+                        max={activePlan?.max ?? undefined}
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         placeholder={String(activePlan?.min ?? 0)}
@@ -410,6 +401,11 @@ export default function PlansPage() {
                     <p className="mt-1 text-sm text-mist">
                       ${Number(amount).toLocaleString()} added to your{' '}
                       {activePlan?.name} plan
+                    </p>
+                    <p className={`mt-2 text-xs ${emailSent ? 'text-gain' : 'text-loss'}`}>
+                      {emailSent
+                        ? 'A confirmation email was sent.'
+                        : 'Email could not be sent. Please contact support.'}
                     </p>
                     <button
                       onClick={closePanel}

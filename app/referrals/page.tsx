@@ -163,17 +163,19 @@ export default function ReferralsPage() {
           <p className="mt-4 text-sm text-mist">No referrals yet.</p>
         ) : (
           <div className="mt-4 divide-y divide-brass/10">
-            {referred.map((r) => (
-              <div key={r.id} className="flex items-center justify-between py-3.5">
+          {referred.map((r) => {
+            const referredName = r.referee?.name || r.refereeName || r.name;
+            return (
+            <div key={r.id} className="flex items-center justify-between py-3.5">
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-emerald-light to-brass text-xs font-medium text-ink">
-                    {r.name
+                  {referredName
                       .split(' ')
                       .map((n: string) => n[0])
                       .join('')}
                   </div>
                   <div>
-                    <p className="text-sm text-parchment">{r.name}</p>
+                  <p className="text-sm text-parchment">{referredName}</p>
                     <p className="text-xs text-mist">
                       Joined {new Date(r.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     </p>
@@ -192,7 +194,8 @@ export default function ReferralsPage() {
                   </p>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </motion.div>

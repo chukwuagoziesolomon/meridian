@@ -19,6 +19,7 @@ const quickAmounts = [500, 1000, 2500, 5000];
 export default function DepositsPage() {
   const [amount, setAmount] = useState('');
   const [step, setStep] = useState<'form' | 'processing' | 'done'>('form');
+  const [emailSent, setEmailSent] = useState<boolean | null>(null);
   const [deposits, setDeposits] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +86,7 @@ export default function DepositsPage() {
       }
 
       setDeposits([data.deposit, ...deposits]);
+      setEmailSent(data.emailSent);
       setStep('done');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Deposit failed');
@@ -98,6 +100,7 @@ export default function DepositsPage() {
     setTxHash('');
     setWalletAddress('');
     setError(null);
+    setEmailSent(null);
   }
 
   return (
@@ -128,6 +131,25 @@ export default function DepositsPage() {
           <p className="mt-2 text-xs text-mist">Scheduled for Aug 1</p>
         </div>
       </div>
+
+      <a
+        href="/certificate.png"
+        target="_blank"
+        rel="noreferrer"
+        className="mt-6 flex flex-col items-center justify-between gap-4 rounded-2xl border border-brass/15 bg-ink-2 px-5 py-4 sm:flex-row"
+      >
+        <div>
+          <p className="text-sm font-medium text-parchment">
+            Company incorporation record
+          </p>
+          <p className="mt-1 text-xs text-mist">
+            Review the submitted certificate before making a payment.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-brass/30 px-4 py-2 text-xs text-brass">
+          View certificate
+        </span>
+      </a>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <motion.div
@@ -280,6 +302,11 @@ export default function DepositsPage() {
                 </p>
                 <p className="mt-1 text-sm text-mist">
                   ${Number(amount).toLocaleString()} via crypto
+                </p>
+                <p className={`mt-2 text-xs ${emailSent ? 'text-gain' : 'text-loss'}`}>
+                  {emailSent
+                    ? 'A deposit notification was sent to your email.'
+                    : 'Email could not be sent. Please contact support.'}
                 </p>
                 <button
                   onClick={reset}
