@@ -24,20 +24,34 @@ function escapeHtml(value: string) {
 }
 
 export async function sendNotificationEmail(email: NotificationEmail) {
-  const gmailUser = process.env.GMAIL_USER;
-  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+  const emailUser = process.env.EMAIL_USERNAME || process.env.GMAIL_USER;
+  const emailPassword = process.env.EMAIL_PASSWORD || process.env.GMAIL_APP_PASSWORD;
+  const emailHost = process.env.EMAIL_HOST || 'smtp.gmail.com';
+  const emailPort = process.env.EMAIL_PORT === undefined ? 465 : Number(process.env.EMAIL_PORT);
+  const secureSetting = process.env.EMAIL_SECURE?.trim().toLowerCase();
+  const from = process.env.EMAIL_FROM?.trim() || (emailUser ? `"Meridian" <${emailUser}>` : '');
+  const replyTo = process.env.SUPPORT_EMAIL?.trim();
 
-  if (!gmailUser || !gmailAppPassword) {
-    throw new Error('GMAIL_USER and GMAIL_APP_PASSWORD must be configured to send email');
+  if (!emailUser || !emailPassword) {
+    throw new Error('EMAIL_USERNAME and EMAIL_PASSWORD (or GMAIL_USER and GMAIL_APP_PASSWORD) must be configured to send email');
+  }
+  const password = process.env.EMAIL_PASSWORD
+    ? emailPassword
+    : emailPassword.replace(/\s/g, '');
+  if (!Number.isInteger(emailPort) || emailPort < 1 || emailPort > 65535) {
+    throw new Error('EMAIL_PORT must be a valid TCP port');
+  }
+  if (secureSetting && secureSetting !== 'true' && secureSetting !== 'false') {
+    throw new Error('EMAIL_SECURE must be either true or false');
   }
 
   const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
+    host: emailHost,
+    port: emailPort,
+    secure: secureSetting ? secureSetting === 'true' : emailPort === 465,
     auth: {
-      user: gmailUser,
-      pass: gmailAppPassword.replace(/\s/g, ''),
+      user: emailUser,
+      pass: password,
     },
     connectionTimeout: 10000,
     greetingTimeout: 10000,
@@ -54,7 +68,8 @@ export async function sendNotificationEmail(email: NotificationEmail) {
   const textDetails = email.details.map(({ label, value }) => `${label}: ${value}`).join('\n');
 
   await transporter.sendMail({
-    from: `"Meridian" <${gmailUser}>`,
+    from,
+    ...(replyTo && { replyTo }),
     to: email.to,
     subject: email.subject,
     text: `Meridian\n\n${email.heading}\n\nHi ${name},\n${email.message}\n\n${textDetails}\n\nIf you did not make this request, contact our support team.`,
