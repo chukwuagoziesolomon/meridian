@@ -26,6 +26,8 @@ export default function DepositsPage() {
   const [txHash, setTxHash] = useState('');
   const [walletAddress, setWalletAddress] = useState('');
   const [cryptoWalletAddress, setCryptoWalletAddress] = useState('');
+  const [cryptoWalletCoin, setCryptoWalletCoin] = useState('USDT');
+  const [cryptoWalletNetwork, setCryptoWalletNetwork] = useState('TRON');
   const [copied, setCopied] = useState(false);
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
 
@@ -46,6 +48,8 @@ export default function DepositsPage() {
           const data = await depositsRes.json();
           setDeposits(data.deposits);
           setCryptoWalletAddress(data.cryptoWalletAddress || '');
+          setCryptoWalletCoin(data.cryptoWalletCoin || 'USDT');
+          setCryptoWalletNetwork(data.cryptoWalletNetwork || 'TRON');
           if (!data.cryptoWalletAddress) {
             setError('Crypto deposit wallet is not configured. Please contact support.');
           }
@@ -217,7 +221,7 @@ export default function DepositsPage() {
                     </button>
                   </div>
                   <p className="mt-2 text-xs text-mist">
-                    Only send BTC, ETH, or USDC to this address. Deposits are confirmed after 1 network confirmation.
+                    Only send {cryptoWalletCoin} on the {cryptoWalletNetwork} network to this address. Sending other assets or using another network may result in lost funds.
                   </p>
                 </div>
 

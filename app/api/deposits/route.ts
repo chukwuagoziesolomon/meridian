@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { sendNotificationEmail } from '@/lib/email';
-import { getCryptoDepositAddress } from '@/lib/deposit-config';
+import { getCryptoDepositAddress, getCryptoDepositConfig } from '@/lib/deposit-config';
 import { getRequestUser } from '@/lib/request-user';
 import { z } from 'zod';
 
@@ -123,7 +123,12 @@ export async function GET(request: Request) {
   });
 
   return NextResponse.json(
-    { deposits, cryptoWalletAddress: getCryptoDepositAddress() },
+    {
+      deposits,
+      cryptoWalletAddress: getCryptoDepositAddress(),
+      cryptoWalletCoin: getCryptoDepositConfig()?.coin ?? null,
+      cryptoWalletNetwork: getCryptoDepositConfig()?.network ?? null,
+    },
     { status: 200 }
   );
 }
